@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
-from app.schemas.common import Axis, ORMModel, StrictModel, Title
+from app.schemas.common import Axis, ORMModel, StrictModel
+
+# Même longueur que la colonne : au-delà, la base refuserait l'enregistrement.
+CampaignName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
 class AssessmentResponseBase(BaseModel):
@@ -53,12 +57,12 @@ class AssessmentBase(BaseModel):
 
 
 class AssessmentCreate(AssessmentBase, StrictModel):
-    name: Title
+    name: CampaignName
     responses: list[AssessmentResponseCreate] = []
 
 
 class AssessmentUpdate(StrictModel):
-    name: Title | None = None
+    name: CampaignName | None = None
     campaign: str | None = None
     status: str | None = None
     completed_on: date | None = None

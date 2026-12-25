@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, get } from "@/api/client";
 import type { Assessment, AssessmentDetail, AssessmentResponse, Readiness } from "@/api/types";
 
-export const useReadiness = (siteId?: number) =>
+/** Sans campagne, le backend répond 404 : l'écran n'active la lecture que s'il en existe une. */
+export const useReadiness = (enabled = true) =>
   useQuery({
-    queryKey: ["readiness", siteId ?? null],
-    queryFn: () => get<Readiness>("/diagnostic/readiness", siteId ? { site_id: siteId } : undefined),
+    queryKey: ["readiness"],
+    queryFn: () => get<Readiness>("/diagnostic/readiness"),
+    enabled,
   });
 
 export const useAssessments = (enabled = true) =>
@@ -15,6 +17,23 @@ export const useAssessments = (enabled = true) =>
     queryFn: () => get<Assessment[]>("/diagnostic/assessments"),
     enabled,
   });
+
+/** Ouvre une campagne ; le backend y place le questionnaire standard, à remplir. */
+export const useCreateAssessment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Record<string, unknown>) => {
+      const { data } = await api.post<AssessmentDetail>("/diagnostic/assessments", payload);
+      return data;
+    },
+    // La liste est relue avant de rendre la main : l'écran connaît alors la campagne.
+    onSuccess: async () => {
+      queryClient.invalidateQueries({ queryKey: ["readiness"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({ queryKey: ["assessments"] });
+    },
+  });
+};
 
 /** Detail d'une campagne avec ses reponses : c'est la base du questionnaire editable. */
 export const useAssessmentDetail = (assessmentId?: number) =>

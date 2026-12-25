@@ -8,7 +8,12 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.errors import NotFound
-from app.domain.readiness import ReadinessResult, compute_for_assessment, compute_readiness
+from app.domain.readiness import (
+    ReadinessResult,
+    blank_responses,
+    compute_for_assessment,
+    compute_readiness,
+)
 from app.models.diagnostic import Assessment, AssessmentResponse
 from app.models.organization import Department, Site
 from app.services.audit import snapshot
@@ -21,7 +26,8 @@ def list_assessments(ctx: Context, site_id: int | None) -> list[Assessment]:
 
 
 def create_assessment(ctx: Context, data: dict[str, Any]) -> Assessment:
-    responses = data.pop("responses")
+    # Sans réponses fournies, la campagne reçoit le questionnaire standard à remplir.
+    responses = data.pop("responses") or blank_responses()
     for field, model in (("site_id", Site), ("department_id", Department)):
         if data.get(field) is not None:
             ctx.repo.get(model, data[field])

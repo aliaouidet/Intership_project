@@ -118,7 +118,7 @@ def direction(ctx: Context) -> dict:
         "matrix": matrix_points(rows),
         "phases": _phases(rows),
         "top_priorities": [_row(row) for row in rows[:10]],
-        "readiness_global": round(readiness.global_score, 1) if readiness and readiness.dimensions else None,
+        "readiness_global": round(readiness.global_score, 1) if readiness and readiness.answered_count else None,
         "total_opportunities": len(rows),
         "budget_eur": budget,
         "value": totals,

@@ -1,29 +1,74 @@
 /** Maturité IA : où en est l'organisation, et ce qui bloque un passage en production. */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import type { DimensionScore, Readiness } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
 import { ChartPanel } from "@/components/charts/ChartPanel";
 import { DotProfile } from "@/components/charts/DotProfile";
 import { Gauge } from "@/components/charts/Gauge";
-import { ErrorState, KeyValue, Loading, Section } from "@/components/ui";
+import { FormDialog } from "@/components/FormDialog";
+import { EmptyState, ErrorState, KeyValue, Loading, Section } from "@/components/ui";
 import { useSites } from "@/features/admin/queries";
 import { useAuth } from "@/features/auth/auth";
 import { formatDecimal, formatPercent, plural } from "@/lib/format";
 import DiagnosticDrawer from "./DiagnosticDrawer";
 import { exportCsv } from "./exportCsv";
-import { useAssessments, useReadiness } from "./queries";
+import { useAssessments, useCreateAssessment, useReadiness } from "./queries";
 
 /** Chaque niveau de maturité couvre vingt points du score global. */
 const LEVEL_SPAN = 20;
 
+/** Aucune campagne : on l'ouvre ici, ou on apprend qui peut le faire. */
+function FirstCampaign({ onCreate }: { onCreate: () => void }) {
+  const { can } = useAuth();
+  const allowed = can("diagnostic.answer");
+  return (
+    <Section
+      title="Aucune campagne de diagnostic"
+      action={
+        allowed && (
+          <button type="button" className="btn btn-primary" onClick={onCreate}>
+            Ouvrir une campagne
+          </button>
+        )
+      }
+    >
+      <EmptyState
+        label={
+          allowed
+            ? "Ouvrez une campagne pour noter votre organisation, dimension par dimension, et voir ce qui bloque un passage en production."
+            : "Votre rôle ne permet pas d'ouvrir une campagne. Un responsable de département, un contributeur métier, le DSI ou le Data Office peut le faire."
+        }
+      />
+      {!allowed && can("user.create") && (
+        <p>
+          <Link className="btn" to="/administration">
+            Gérer les utilisateurs
+          </Link>
+        </p>
+      )}
+    </Section>
+  );
+}
+
 function Position({ data }: { data: Readiness }) {
+  // Rien de noté : un score de zéro ferait croire à un mauvais résultat.
+  if (data.answered_count === 0) {
+    return (
+      <Section title="Niveau atteint">
+        <EmptyState label={`Aucune des ${data.total_count} dimensions n'est encore évaluée. Le niveau s'affichera dès la première note.`} />
+      </Section>
+    );
+  }
+  const average = (axis: string, value: number) =>
+    data.dimensions.some((item) => item.axis === axis && item.is_answered) ? `${formatDecimal(value)} sur 5` : "À évaluer";
   return (
     <Section title="Niveau atteint">
       <Gauge value={data.global_score} segments={100 / LEVEL_SPAN} label={`Niveau ${data.level}, ${data.level_label.toLowerCase()}`} />
       <p className="muted gauge-note">{data.level_description}</p>
-      <KeyValue label="Volet technique" value={`${formatDecimal(data.technical_average)} sur 5`} />
-      <KeyValue label="Volet métier" value={`${formatDecimal(data.business_average)} sur 5`} />
+      <KeyValue label="Volet technique" value={average("technique", data.technical_average)} />
+      <KeyValue label="Volet métier" value={average("metier", data.business_average)} />
       <KeyValue label="Dimensions évaluées" value={`${data.answered_count} sur ${data.total_count}`} />
       <details className="disclosure">
         <summary>Les niveaux de maturité</summary>
@@ -114,12 +159,15 @@ function Dimensions({ items }: { items: DimensionScore[] }) {
 
 export default function Diagnostic() {
   const { can } = useAuth();
-  const { data, isLoading, error } = useReadiness();
-  const { data: assessments } = useAssessments(can("diagnostic.read"));
+  const { data: assessments, isLoading: listing, error: listError } = useAssessments();
+  const { data, isLoading, error } = useReadiness(Boolean(assessments?.length));
   const { data: sites } = useSites(can("site.read"));
+  const createAssessment = useCreateAssessment();
+  const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
 
   const campaign = assessments?.[0];
+  const campaignName = campaign?.campaign ?? campaign?.name;
   const site = sites?.find((item) => item.id === campaign?.site_id)?.name ?? "Tous les sites";
   const axis = (code: string) => data?.dimensions.filter((item) => item.axis === code) ?? [];
 
@@ -127,13 +175,15 @@ export default function Diagnostic() {
     <>
       <PageHeader
         title="Diagnostic de maturité"
-        subtitle={campaign ? [site, campaign.campaign].filter(Boolean).join(", ") : "Aucune campagne ouverte"}
+        subtitle={campaign ? [site, campaignName].filter(Boolean).join(", ") : "Où en est votre organisation, et ce qui bloque"}
         actions={
           data && (
             <>
-              <button type="button" className="btn" onClick={() => exportCsv(data, campaign?.campaign ?? "campagne")}>
-                Exporter en CSV
-              </button>
+              {data.answered_count > 0 && (
+                <button type="button" className="btn" onClick={() => exportCsv(data, campaignName ?? "campagne")}>
+                  Exporter en CSV
+                </button>
+              )}
               {campaign && (
                 <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>
                   {can("diagnostic.answer") ? "Compléter le diagnostic" : "Voir le questionnaire"}
@@ -144,8 +194,9 @@ export default function Diagnostic() {
         }
       />
       <Page>
-        {isLoading && <Loading />}
-        {error && <ErrorState error={error} />}
+        {(listing || isLoading) && <Loading />}
+        {(listError ?? error) && <ErrorState error={listError ?? error} />}
+        {assessments?.length === 0 && <FirstCampaign onCreate={() => setCreating(true)} />}
         {data && (
           <>
             <div className="split">
@@ -173,6 +224,24 @@ export default function Diagnostic() {
           </>
         )}
       </Page>
+      {creating && (
+        <FormDialog
+          title="Ouvrir une campagne"
+          submitLabel="Ouvrir la campagne"
+          fields={[
+            { name: "name", label: "Nom", required: true, help: "Par exemple Diagnostic 2027" },
+            ...(sites?.length
+              ? [{ name: "site_id", label: "Site", type: "number" as const,
+                  options: [{ value: "", label: "Tous les sites" }, ...sites.map((item) => ({ value: item.id, label: item.name }))] }]
+              : []),
+          ]}
+          onSubmit={async (values) => {
+            await createAssessment.mutateAsync(values);
+            setEditing(true);
+          }}
+          onClose={() => setCreating(false)}
+        />
+      )}
       {editing && campaign && <DiagnosticDrawer assessmentId={campaign.id} onClose={() => setEditing(false)} />}
     </>
   );

@@ -37,6 +37,37 @@ MATURITY_LEVELS = {
     5: ("Optimisé", "Amélioration continue et industrialisation."),
 }
 
+#: Questionnaire d'une nouvelle campagne : axe, code, libellé, dimension critique.
+STANDARD_DIMENSIONS = (
+    ("technique", "DATA_AVAIL", "Données disponibles", True),
+    ("technique", "DATA_QUALITY", "Qualité des données", True),
+    ("technique", "ETL", "Intégration & ETL", True),
+    ("technique", "DWH", "DWH / Lakehouse", True),
+    ("technique", "DATA_GOV", "Gouvernance data", True),
+    ("technique", "AI_INFRA", "Infrastructure IA", True),
+    ("technique", "SECURITY", "Sécurité & conformité", True),
+    ("technique", "MLOPS", "MLOps & mise en service", True),
+    ("metier", "NEED_CLARITY", "Clarté du besoin", False),
+    ("metier", "PROCESS_MATURITY", "Maturité du processus", False),
+    ("metier", "SPONSORSHIP", "Sponsoring & ownership", False),
+    ("metier", "KPI_BASELINE", "KPI & baseline", False),
+    ("metier", "VALUE_PNL", "Valeur & P&L", False),
+    ("metier", "ADOPTION", "Adoption & changement", False),
+    ("metier", "REG_RISK", "Risque réglementaire", False),
+    ("metier", "SKILLS", "Compétences & formation", False),
+)
+
+
+def blank_responses() -> list[dict]:
+    """Questionnaire vierge : une confiance nulle marque chaque dimension comme non évaluée."""
+    return [
+        {
+            "axis": axis, "dimension_code": code, "dimension_label": label, "is_critical": critical,
+            "score": 0.0, "weight": 1.0, "confidence": 0.0,
+        }
+        for axis, code, label, critical in STANDARD_DIMENSIONS
+    ]
+
 
 @dataclass
 class DimensionScore:

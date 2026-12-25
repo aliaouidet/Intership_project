@@ -308,6 +308,10 @@ L'écran `/audit` restitue ce journal avec un rendu lisible du delta.
 
 ## 8. Instruction du diagnostic
 
+Sans campagne, la page Diagnostic propose d'en ouvrir une aux rôles portant
+`diagnostic.answer` ; les autres y lisent qui peut le faire. La campagne reçoit d'office
+le questionnaire standard, dont aucune dimension n'est encore évaluée.
+
 L'action « Compléter le diagnostic » ouvre le questionnaire de la campagne. Chaque
 dimension y porte sa note de 0 à 5, son poids, sa confiance et sa preuve. Seules les
 lignes réellement modifiées partent au backend, via `PATCH /diagnostic/responses/{id}`.
