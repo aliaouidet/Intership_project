@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // schema.d.ts est généré depuis l'API.
-  { ignores: ["dist", "src/api/schema.d.ts"] },
+  { ignores: ["dist", "test-results", "src/api/schema.d.ts"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,

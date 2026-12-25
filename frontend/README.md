@@ -25,6 +25,7 @@ ne l'envoie pas à une API d'un autre domaine.
 | `npm run preview` | Sert le build de production |
 | `npm run typecheck` | Vérification des types seule |
 | `npm run lint` | Règles ESLint, sans aucun avertissement toléré |
+| `npm run e2e` | Parcours Playwright de `e2e/`. `E2E_CHANNEL=chrome` emploie le Chrome déjà installé |
 | `npm run types` | Régénère `src/api/schema.d.ts` ; le backend doit tourner en développement |
 
 ## Charte

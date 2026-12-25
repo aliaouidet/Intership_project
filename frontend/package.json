@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
+    "e2e": "playwright test",
     "types": "openapi-typescript http://127.0.0.1:8000/api/v1/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",

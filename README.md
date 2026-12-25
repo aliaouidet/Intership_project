@@ -275,10 +275,13 @@ python -m ruff check .
 
 cd ../frontend
 npm run lint && npm run build   # build vérifie aussi les types
+npx playwright install chromium # une seule fois
+npm run e2e                     # connexion, comité et droits, dans un vrai navigateur
 ```
 
 Les tests n'utilisent jamais la base de développement. `TEST_DATABASE_URL` désigne une autre base
-si celle par défaut ne convient pas ; son contenu est effacé à chaque exécution.
+si celle par défaut ne convient pas ; son contenu est effacé à chaque exécution. Les parcours de
+bout en bout démarrent seuls l'interface et l'API, sur une troisième base (`medicacom_e2e_test`).
 
 GitHub Actions rejoue ces contrôles sur chaque pull request et à chaque arrivée sur `main`, vérifie
 les failles connues des dépendances, puis construit les images Docker et essaie une installation

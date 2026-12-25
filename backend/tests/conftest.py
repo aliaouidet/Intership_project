@@ -6,35 +6,11 @@ Elle est créée si besoin, migrée par Alembic puis peuplée par le seed.
 """
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
 import pytest
-from dotenv import dotenv_values
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 
+from tests import database
 
-def _test_database_url() -> str:
-    explicit = os.environ.get("TEST_DATABASE_URL")
-    if explicit:
-        return explicit
-    env_file = dotenv_values(Path(__file__).resolve().parent.parent / ".env")
-    url = make_url(
-        os.environ.get("DATABASE_URL")
-        or env_file.get("DATABASE_URL")
-        or "postgresql+psycopg2://odoo:odoo@localhost:5432/medicacom"
-    )
-    return url.set(database=f"{url.database}_test").render_as_string(hide_password=False)
-
-
-# L'environnement est fixé avant tout import de l'application : le moteur SQLAlchemy est
-# construit à l'import et ne doit jamais viser la base de développement.
-os.environ["DATABASE_URL"] = _test_database_url()
-os.environ["ENVIRONMENT"] = "development"
-os.environ["DEMO_MODE"] = "true"
-os.environ["DEMO_PASSWORD"] = "medicacom2026"
-os.environ["BCRYPT_ROUNDS"] = "4"
+database.use(database.test_database_url())
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import delete, select  # noqa: E402
@@ -69,24 +45,7 @@ ACCOUNTS: dict[str, str] = {
 @pytest.fixture(scope="session", autouse=True)
 def _base_de_test():
     """Reconstruit une base de test neuve, identique à une installation réelle."""
-    from alembic.config import Config
-
-    from alembic import command
-    from app import seed
-
-    url = make_url(os.environ["DATABASE_URL"])
-    assert url.database.endswith("_test"), "Refus de reconstruire une base qui n'est pas de test."
-    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
-    with admin.connect() as connection:
-        connection.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
-        connection.execute(text(f'CREATE DATABASE "{url.database}"'))
-    admin.dispose()
-
-    root = Path(__file__).resolve().parent.parent
-    config = Config(str(root / "alembic.ini"))
-    config.set_main_option("script_location", str(root / "alembic"))
-    command.upgrade(config, "head")
-    seed.run()
+    database.rebuild()
 
 
 @pytest.fixture(autouse=True)

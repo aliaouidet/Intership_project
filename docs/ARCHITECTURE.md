@@ -537,6 +537,7 @@ flowchart LR
     p["Pull request<br/>ou arrivée sur main"]
     p --> b["Backend<br/>style, tests sur PostgreSQL"]
     p --> f["Frontend<br/>style, types, build"]
+    p --> e["Parcours<br/>connexion, comité, droits,<br/>dans un vrai navigateur"]
     p --> a["Audit<br/>failles connues des dépendances"]
     p --> d["Docker<br/>images, installation neuve,<br/>première connexion"]
 ```
@@ -548,6 +549,9 @@ Au-delà des tests métier, trois familles protègent la structure :
 | `test_architecture.py` | Les couches ne se contournent pas |
 | `test_endpoint_protection.py` | Aucune route n'existe sans contrôle, hors une liste explicite |
 | `test_security_regressions.py` | Les failles trouvées à la revue de sécurité restent fermées |
+
+Les parcours de `frontend/e2e/` rejouent dans un navigateur ce que ces tests vérifient sur l'API :
+se connecter, mener un dossier du dépôt à sa première gate, et se heurter à ses limites d'accès.
 
 ---
 
