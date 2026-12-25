@@ -108,6 +108,9 @@ def pass_gate(
             project.status, project.progress = ProjectStatus.DONE, 100.0
         else:
             project.phase = upcoming
+            # Une saisie plus avancée du chef de projet n'est jamais ramenée en arrière.
+            passed = sum(1 for s in project.stages if s.gate_passed)
+            project.progress = max(project.progress or 0, round(100 * passed / len(project.stages)))
             following = next((s for s in project.stages if s.code == upcoming), None)
             if following:
                 following.status, following.start_date = "en_cours", today

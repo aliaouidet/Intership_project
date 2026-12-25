@@ -244,3 +244,4 @@ class MatrixPoint(BaseModel):
     ai_type_label: str | None = None
     quadrant: str
     priority_score: float
+    priority_rank: int | None = None

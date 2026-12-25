@@ -35,7 +35,9 @@ class PortfolioRow(BaseModel):
     status: str
     priority_score: float
     priority_rank: int | None = None
+    wave: int | None = None
     expected_benefit_eur: float
+    estimated_cost_eur: float
     risk_score: int
 
 
@@ -46,10 +48,4 @@ class DirectionDashboard(BaseModel):
     top_priorities: list[PortfolioRow]
     readiness_global: float | None = None
     total_opportunities: int
-
-
-class ValueDashboard(BaseModel):
-    portfolio: dict
-    kpis: list[dict]
-    by_department: list[dict]
-    roi_ranking: list[dict]
+    budget_eur: float

@@ -185,6 +185,7 @@ def matrix_points(rows) -> list[dict]:
             "ai_type_label": r.ai_type_label,
             "quadrant": quadrant(r.impact_business, r.feasibility),
             "priority_score": round(r.priority_score, 1),
+            "priority_rank": r.priority_rank,
         }
         for r in rows
     ]

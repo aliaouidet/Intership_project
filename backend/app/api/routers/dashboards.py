@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.deps import Ctx, allow
-from app.schemas.dashboard import DirectionDashboard
+from app.schemas.dashboard import DirectionDashboard, PortfolioRow
 from app.services import dashboards, value
 
 router = APIRouter(prefix="/dashboards", tags=["M11 - Tableaux de bord"])
@@ -22,7 +22,8 @@ def department_dashboard(ctx: Ctx) -> dict:
     return dashboards.department(ctx)
 
 
-@router.get("/portfolio", dependencies=allow("portfolio.read"), summary="Table du portefeuille")
+@router.get("/portfolio", response_model=list[PortfolioRow], dependencies=allow("portfolio.read"),
+            summary="Table du portefeuille")
 def portfolio_table(ctx: Ctx) -> list[dict]:
     return dashboards.portfolio(ctx)
 

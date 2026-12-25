@@ -215,3 +215,11 @@ def test_les_projets_du_jeu_de_demonstration_suivent_leur_opportunite(db):
         .where(Project.phase != Opportunity.phase)
     ).all()
     assert not ecarts
+
+
+def test_franchir_une_gate_fait_avancer_le_projet(client, auth, projet):
+    """Deux phases franchies sur cinq (qualification, cadrage) : 40 %."""
+    phase = client.get(f"{API}/projects/{projet}", headers=auth("direction")).json()["phase"]
+    reponse = _gate(client, auth, projet, phase, "go")
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["progress"] == 40

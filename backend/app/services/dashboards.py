@@ -99,9 +99,10 @@ def direction(ctx: Context) -> dict:
         ],
         "matrix": matrix_points(rows),
         "phases": _phases(rows),
-        "top_priorities": [_row(row) for row in rows[:6]],
+        "top_priorities": [_row(row) for row in rows[:10]],
         "readiness_global": round(readiness.global_score, 1) if readiness and readiness.dimensions else None,
         "total_opportunities": len(rows),
+        "budget_eur": budget,
     }
 
 
@@ -121,7 +122,7 @@ def department(ctx: Context) -> dict:
     has_finance = ctx.scope.has("finance.read")
     cards = [
         _card("opportunities", "Opportunités", len(rows), ", ".join(names[:3]) or "Aucun département rattaché"),
-        _card("active_projects", "Projets actifs", active, f"{len(projects)} projets au total"),
+        _card("active_projects", "Projets actifs", active, f"sur {len(projects)} au total"),
     ]
     if has_finance:
         cards.append(
@@ -131,7 +132,8 @@ def department(ctx: Context) -> dict:
             )
         )
     cards.append(
-        _card("open_risks", "Risques ouverts", risks["open"], f"{risks['critical']} critiques", tone="negative")
+        _card("open_risks", "Risques ouverts", risks["open"], f"dont {risks['critical']} à niveau critique",
+              tone="negative" if risks["critical"] else "neutral")
     )
     worst = ctx.repo.list(Risk, order_by=((Risk.probability * Risk.impact).desc(), Risk.id), limit=6)
     return {

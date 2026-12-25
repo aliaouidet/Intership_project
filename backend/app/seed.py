@@ -9,7 +9,7 @@ de les reconstruire.
 from __future__ import annotations
 
 import argparse
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -849,7 +849,8 @@ def _build(db: Session) -> Organization:
     _seed_dependencies(db, org, opportunities)
     _seed_projects(db, org, opportunities, departments)
     _seed_risks(db, org, opportunities)
-    _seed_sheet(db, org, opportunities["OPP-2026-014"], director)
+    pmo = db.scalar(select(User).where(User.email == "f.moreau@medicacom.com"))
+    _seed_sheet(db, org, opportunities["OPP-2026-017"], pmo)
     _seed_notifications(db, org, director)
     return org
 
@@ -1241,6 +1242,8 @@ def _seed_sheet(db: Session, org: Organization, opportunity: Opportunity, author
         status="soumis",
         current_version=2,
         author=author.full_name if author else "Data Office",
+        submitted_by_id=author.id if author else None,
+        submitted_at=datetime.combine(TODAY - timedelta(days=6), time(9), tzinfo=UTC),
     )
     db.add(document)
     db.flush()
@@ -1265,12 +1268,9 @@ def _seed_sheet(db: Session, org: Organization, opportunity: Opportunity, author
             organization_id=org.id,
             document_id=document.id,
             opportunity_id=opportunity.id,
-            stage_code=Phase.PILOT,
+            version_number=2,
             committee="Comité IA",
-            approver_name=author.full_name if author else "Comité IA",
-            approver_user_id=author.id if author else None,
             decision="en_attente",
-            comment="Passage en comité du 30 septembre 2026 : gate pilote vers production.",
         )
     )
     db.flush()
@@ -1278,9 +1278,9 @@ def _seed_sheet(db: Session, org: Organization, opportunity: Opportunity, author
 
 def _seed_notifications(db: Session, org: Organization, user: User | None) -> None:
     notifications = [
-        ("Gate pilote a valider", "La fiche OPP-2026-014 attend la décision du comité du 30 septembre.", "warning", "opportunity"),
+        ("Fiche à examiner en comité", "La fiche OPP-2026-017 attend votre décision.", "warning", "opportunity"),
         ("2 dimensions bloquantes", "Gouvernance data et Infrastructure IA restent sous le seuil de production.", "warning", "assessment"),
-        ("Doublon probable detecte", "Revue documentaire R&D et Synthèse de la littérature partagent le même corpus.", "info", "opportunity"),
+        ("Doublon probable détecté", "Revue documentaire R&D et Synthèse de la littérature partagent le même corpus.", "info", "opportunity"),
     ]
     for title, body, level, entity in notifications:
         db.add(
