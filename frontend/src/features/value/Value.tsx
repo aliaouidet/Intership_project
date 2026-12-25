@@ -4,13 +4,17 @@ import { Page, PageHeader } from "@/app/Layout";
 import { DataTable } from "@/components/DataTable";
 import type { Column } from "@/components/DataTable";
 import { KpiList } from "@/components/KpiList";
-import { BarRow, EmptyState, ErrorState, Figure, Loading, Section } from "@/components/ui";
+import { ChartPanel } from "@/components/charts/ChartPanel";
+import { Columns } from "@/components/charts/Columns";
+import type { ColumnItem } from "@/components/charts/Columns";
+import { CashPanel, DepartmentPanel } from "@/components/charts/panels";
+import { CellMeter, ErrorState, Figure, Loading, Section } from "@/components/ui";
 import { formatDecimal, formatEuro, formatPercent, plural } from "@/lib/format";
 import { useValueDashboard } from "./queries";
 
 type Row = ValueDashboard["roi_ranking"][number];
 
-const COLUMNS: Column<Row>[] = [
+const columns = (best: number): Column<Row>[] => [
   { key: "projet", label: "Projet", sort: (row) => row.title,
     render: (row) => (
       <>
@@ -26,13 +30,47 @@ const COLUMNS: Column<Row>[] = [
     render: (row) => (row.payback_months ? `${formatDecimal(row.payback_months)} mois` : "Non atteint") },
   { key: "roi", label: "ROI", numeric: true, first: "desc", sort: (row) => row.roi_percent,
     render: (row) => (
-      <strong className={row.roi_percent < 0 ? "alert-text" : undefined}>{formatPercent(row.roi_percent)}</strong>
+      <CellMeter ratio={row.roi_percent / best}>
+        <strong className={row.roi_percent < 0 ? "alert-text" : undefined}>{formatPercent(row.roi_percent)}</strong>
+      </CellMeter>
     ) },
 ];
 
+/** De ce qui est gagné à ce qui reste, une fois l'investissement et l'exploitation payés. */
+function Breakdown({ portfolio }: { portfolio: ValueDashboard["portfolio"] }) {
+  const { capex_eur, tco_eur, net_value_eur, cumulated_benefit_eur } = portfolio;
+  // En cascade tant qu'il reste quelque chose ; sinon chaque montant part de zéro.
+  const cascade = net_value_eur >= 0;
+  const items: ColumnItem[] = [
+    { label: "Gains", values: [cumulated_benefit_eur], colors: ["var(--series-1)"] },
+    { label: "Investissement", values: [capex_eur], colors: ["var(--series-2)"],
+      from: cascade ? cumulated_benefit_eur - capex_eur : 0 },
+    { label: "Exploitation", values: [tco_eur - capex_eur], colors: ["var(--series-2)"],
+      from: cascade ? net_value_eur : 0 },
+    ...(cascade ? [{ label: "Valeur nette", values: [net_value_eur], colors: ["var(--step-5)"] }] : []),
+  ];
+  return (
+    <ChartPanel
+      title="Des gains à la valeur nette"
+      note={`Sur ${portfolio.horizon_years} ans`}
+      table={{
+        columns: ["Poste", "Montant"],
+        rows: [
+          ["Gains", formatEuro(cumulated_benefit_eur)],
+          ["Investissement", formatEuro(-capex_eur)],
+          ["Exploitation", formatEuro(capex_eur - tco_eur)],
+          ["Valeur nette", formatEuro(net_value_eur)],
+        ],
+      }}
+    >
+      <Columns items={items} format={formatEuro} height={256} />
+    </ChartPanel>
+  );
+}
+
 export default function Value() {
   const { data, isLoading, error } = useValueDashboard();
-  const largest = Math.max(...(data?.by_department.map((row) => row.annual_benefit_eur) ?? []), 0);
+  const best = Math.max(...(data?.roi_ranking.map((row) => row.roi_percent) ?? []), 1);
   const { portfolio } = data ?? {};
 
   return (
@@ -46,7 +84,7 @@ export default function Value() {
         {error && <ErrorState error={error} />}
         {data && portfolio && (
           <>
-            <dl className="summary summary-lead">
+            <dl className="summary">
               <Figure
                 label="Gains annuels attendus"
                 value={formatEuro(portfolio.annual_benefit_eur)}
@@ -69,33 +107,25 @@ export default function Value() {
               />
             </dl>
 
-            <div className="split split-even">
-              <Section title="Gains annuels par département">
-                {data.by_department.length === 0 ? (
-                  <EmptyState label="Aucun gain chiffré." />
-                ) : (
-                  <div className="bars">
-                    {data.by_department.map((row) => (
-                      <BarRow
-                        key={row.department}
-                        label={row.department}
-                        value={row.annual_benefit_eur}
-                        max={largest}
-                        display={formatEuro(row.annual_benefit_eur)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Section>
-              <Section title="Indicateurs mesurés" note="Part du chemin entre le départ et la cible">
-                <KpiList kpis={data.kpis} />
-              </Section>
-            </div>
+            {portfolio.projects > 0 && (
+              <>
+                <div className="split">
+                  <CashPanel data={portfolio} />
+                  <Breakdown portfolio={portfolio} />
+                </div>
+                <div className="split split-even">
+                  <DepartmentPanel rows={data.by_department} />
+                  <Section title="Indicateurs mesurés" note="Le trait pointillé est la cible">
+                    <KpiList kpis={data.kpis} />
+                  </Section>
+                </div>
+              </>
+            )}
 
             <Section title="Projet par projet">
               <DataTable
                 label="Coût, gains et retour de chaque projet"
-                columns={COLUMNS}
+                columns={columns(best)}
                 rows={data.roi_ranking}
                 defaultSort="roi"
                 href={(row) => `/fiches/${row.id}`}

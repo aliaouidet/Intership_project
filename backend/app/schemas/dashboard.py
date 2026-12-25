@@ -41,6 +41,38 @@ class PortfolioRow(BaseModel):
     risk_score: int
 
 
+class PortfolioValue(BaseModel):
+    projects: int
+    horizon_years: int
+    capex_eur: float
+    opex_annual_eur: float
+    tco_eur: float
+    annual_benefit_eur: float
+    cumulated_benefit_eur: float
+    net_value_eur: float
+    roi_percent: float
+    average_payback_months: float | None = None
+
+
+class DepartmentValue(BaseModel):
+    department: str
+    tco_eur: float
+    annual_benefit_eur: float
+    cumulated_benefit_eur: float
+    count: int
+    roi_percent: float
+
+
+class RiskPoint(BaseModel):
+    id: int
+    title: str
+    probability: int
+    impact: int
+    score: int
+    severity: str
+    opportunity_id: int | None = None
+
+
 class DirectionDashboard(BaseModel):
     kpis: list[KpiCard]
     matrix: list[MatrixPoint]
@@ -49,3 +81,6 @@ class DirectionDashboard(BaseModel):
     readiness_global: float | None = None
     total_opportunities: int
     budget_eur: float
+    value: PortfolioValue
+    by_department: list[DepartmentValue]
+    open_risks: list[RiskPoint]

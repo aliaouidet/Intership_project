@@ -53,7 +53,7 @@
 
 .alert-red {
   background: var(--red-soft);
-  color: #7d2929;
+  color: #8d1f2e;
 }
 
 .notice-box {
@@ -107,30 +107,25 @@
 
 .sheet {
   display: grid;
-  gap: 32px 64px;
-  margin-top: 32px;
+  gap: var(--gap);
+  margin-top: var(--gap);
 }
 
 .sheet .section:first-child {
   margin-top: 0;
 }
 
-.aside-block {
-  padding: 20px 0;
-  border-top: 1px solid var(--border);
+.aside-block + .aside-block {
+  margin-top: var(--gap);
 }
 
 .aside-block h2 {
   margin-bottom: 8px;
 }
 
-/* La décision est la seule action de la page : elle seule est encadrée. */
+/* La décision est la seule action de la page. */
 .committee {
-  margin-bottom: 12px;
-  padding: 18px 20px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  border-color: var(--accent);
 }
 
 .committee > .btn,
@@ -140,23 +135,9 @@
 }
 
 .score-lead strong {
-  font-family: var(--serif);
   font-size: var(--text-40);
-  font-weight: 560;
+  font-weight: 600;
   line-height: 1.1;
-}
-
-.score-detail {
-  margin: 10px 0;
-}
-
-.score-detail .bar-row {
-  grid-template-columns: 1fr 70px 24px;
-  padding: 5px 0;
-}
-
-.score-detail .bar-value {
-  font-weight: 500;
 }
 
 .kv {
@@ -184,21 +165,14 @@
 }
 
 /* -------------------------------------------------------- diagnostic, valeur */
-.scale {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+.gauge-note {
   margin: 8px 0 14px;
+  text-align: center;
 }
 
 .scale li {
-  padding-top: 8px;
-  border-top: 4px solid var(--border);
+  padding: 3px 0;
   color: var(--muted);
-}
-
-.scale .reached {
-  border-color: var(--accent);
 }
 
 .scale [aria-current] {
@@ -210,39 +184,10 @@
   align-items: flex-start;
 }
 
+.dimension .record-progress > span {
+  display: block;
+}
+
 .dimension .record-progress {
   width: 160px;
-}
-
-.dimension .bar-track {
-  margin: 4px 0;
-}
-
-.summary-lead > .figure:first-child .figure-value {
-  font-family: var(--serif);
-  font-size: var(--text-40);
-  font-weight: 560;
-  line-height: 1.15;
-}
-
-.bars {
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-@media (max-width: 760px) {
-  .scale {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  .scale li {
-    padding: 6px 0 6px 12px;
-    border-top: 0;
-    border-left: 4px solid var(--border);
-  }
-
-  .score-detail .bar-row {
-    grid-template-columns: 1fr 90px 24px;
-  }
 }

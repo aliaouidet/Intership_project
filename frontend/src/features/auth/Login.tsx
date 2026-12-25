@@ -83,6 +83,11 @@ export default function Login() {
             tranche, et les gains se vérifient sur des indicateurs.
           </p>
         </div>
+        <ol className="login-steps">
+          {["Qualification", "Cadrage", "POC", "Pilote", "Production"].map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
         <span>Medicacom, transformation des organisations pharmaceutiques</span>
       </aside>
 

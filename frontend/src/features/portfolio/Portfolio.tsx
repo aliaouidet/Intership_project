@@ -6,7 +6,10 @@ import { Page, PageHeader } from "@/app/Layout";
 import { DataTable } from "@/components/DataTable";
 import type { Column } from "@/components/DataTable";
 import { Filters, distinct, matches } from "@/components/Filters";
-import { ErrorState, Loading, Status } from "@/components/ui";
+import { ChartPanel } from "@/components/charts/ChartPanel";
+import { Columns } from "@/components/charts/Columns";
+import { SolutionPanel } from "@/components/charts/panels";
+import { CellMeter, ErrorState, Loading, Status } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
 import { useReference } from "@/features/opportunities/queries";
 import { formatEuro, plural } from "@/lib/format";
@@ -25,7 +28,11 @@ const COLUMNS: Column<PortfolioRow>[] = [
   { key: "rang", label: "Rang", numeric: true, sort: (row) => row.priority_rank,
     render: (row) => row.priority_rank ?? "Non classé" },
   { key: "score", label: "Score", numeric: true, first: "desc", sort: (row) => row.priority_score,
-    render: (row) => <strong>{Math.round(row.priority_score)}</strong> },
+    render: (row) => (
+      <CellMeter ratio={row.priority_score / 100}>
+        <strong>{Math.round(row.priority_score)}</strong>
+      </CellMeter>
+    ) },
   { key: "vague", label: "Vague", numeric: true, wide: true, sort: (row) => row.wave,
     render: (row) => row.wave },
   { key: "benefice", label: "Bénéfice annuel", numeric: true, first: "desc",
@@ -37,6 +44,34 @@ const COLUMNS: Column<PortfolioRow>[] = [
   { key: "phase", label: "Phase", wide: true, render: (row) => row.phase_label },
   { key: "statut", label: "Statut", sort: (row) => row.status, render: (row) => <Status code={row.status} /> },
 ];
+
+/** Bénéfice attendu de chaque vague de lancement. */
+function Waves({ rows }: { rows: PortfolioRow[] }) {
+  const waves = [...new Set(rows.map((row) => row.wave))].sort().map((wave) => {
+    const items = rows.filter((row) => row.wave === wave);
+    return { label: `Vague ${wave}`, count: items.length, benefit: items.reduce((sum, row) => sum + row.expected_benefit_eur, 0) };
+  });
+  return (
+    <ChartPanel
+      title="Ce que rapporte chaque vague"
+      note="Bénéfice annuel attendu"
+      table={{
+        columns: ["Vague", "Opportunités", "Bénéfice annuel"],
+        rows: waves.map((wave) => [wave.label, wave.count, formatEuro(wave.benefit)]),
+      }}
+    >
+      <Columns
+        format={formatEuro}
+        height={196}
+        items={waves.map((wave) => ({
+          label: `${wave.label}, ${plural(wave.count, "dossier")}`,
+          values: [wave.benefit],
+          colors: ["var(--series-1)"],
+        }))}
+      />
+    </ChartPanel>
+  );
+}
 
 export default function Portfolio() {
   const { can } = useAuth();
@@ -86,6 +121,12 @@ export default function Portfolio() {
         />
         {isLoading && <Loading />}
         {error && <ErrorState error={error} />}
+        {rows.length > 0 && (
+          <div className="split split-even">
+            <Waves rows={rows} />
+            <SolutionPanel labels={rows.map((row) => row.ai_type_label)} />
+          </div>
+        )}
         {data && (
           <DataTable
             label="Opportunités du portefeuille"

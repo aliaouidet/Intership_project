@@ -105,17 +105,17 @@
     justify-content: space-between;
     gap: 48px;
     padding: 40px clamp(32px, 4vw, 64px);
-    background: var(--sidebar);
-    color: var(--sidebar-text);
+    background: var(--ink);
+    color: #c3cbe4;
   }
 
   .login-aside p:first-of-type {
     max-width: 17ch;
     color: #fff;
-    font-family: var(--serif);
     font-size: var(--text-40);
-    line-height: 1.15;
-    letter-spacing: -0.015em;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
   }
 
   .login-aside p + p {
@@ -132,3 +132,24 @@
     display: none;
   }
 }
+
+/* Les cinq phases d'un projet, du besoin à la production. */
+.login-steps {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.login-steps li {
+  flex: 1;
+  padding-top: 10px;
+  border-top: 0 solid var(--step-1);
+  font-size: var(--text-12);
+}
+
+.login-steps li:nth-child(1) { border-top-width: 24px; }
+.login-steps li:nth-child(2) { border-top-width: 52px; }
+.login-steps li:nth-child(3) { border-top-width: 84px; }
+.login-steps li:nth-child(4) { border-top-width: 120px; border-color: var(--step-2); }
+.login-steps li:nth-child(5) { border-top-width: 160px; border-color: var(--series-2); }

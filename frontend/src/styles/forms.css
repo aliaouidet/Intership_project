@@ -147,7 +147,6 @@ input[type="range"] {
 
 .wizard form > h2 {
   margin-bottom: 20px;
-  font-family: var(--serif);
   font-size: var(--text-20);
   outline: none;
 }

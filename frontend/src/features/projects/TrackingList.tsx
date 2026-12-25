@@ -19,6 +19,7 @@ export function TrackingList<T extends { id: number; status: string }>({
   fields,
   statuses,
   render,
+  summary,
 }: {
   projectId: number;
   collection: Collection;
@@ -29,6 +30,7 @@ export function TrackingList<T extends { id: number; status: string }>({
   fields: Field[];
   statuses: Record<string, string>;
   render: (item: T) => { name: string; details: ReactNode };
+  summary?: ReactNode;
 }) {
   const { can } = useAuth();
   const [adding, setAdding] = useState(false);
@@ -51,6 +53,7 @@ export function TrackingList<T extends { id: number; status: string }>({
         )
       }
     >
+      {summary}
       {update.error && <ErrorState error={update.error} />}
       {items?.length === 0 && <EmptyState label={empty} />}
       <ul className="records">

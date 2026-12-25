@@ -65,18 +65,41 @@ def portfolio(ctx: Context, horizon_years: int = 3) -> dict:
 
 
 def kpis(ctx: Context) -> list[dict]:
-    return [kpi_progress(k) for k in ctx.repo.list(KPI, order_by=KPI.id)]
+    """KPI du périmètre, avec leurs relevés du plus ancien au plus récent."""
+    history: dict[int, list[dict]] = {}
+    for m in list_measurements(ctx, None):
+        history.setdefault(m.kpi_id, []).append({"date": m.measured_on.isoformat(), "value": m.value})
+    return [{**kpi_progress(k), "history": history.get(k.id, [])} for k in ctx.repo.list(KPI, order_by=KPI.id)]
+
+
+def by_department(ctx: Context, summaries: dict) -> list[dict]:
+    departments: dict[str, list] = {}
+    for row in ctx.repo.rows():
+        if row.id in summaries:
+            departments.setdefault(row.department_name or "Non affecté", []).append(summaries[row.id])
+    result = []
+    for name, items in departments.items():
+        total = aggregate_portfolio_value(items)
+        result.append(
+            {
+                "department": name,
+                "tco_eur": round(total["tco_eur"]),
+                "annual_benefit_eur": round(total["annual_benefit_eur"]),
+                "cumulated_benefit_eur": round(total["cumulated_benefit_eur"]),
+                "count": total["projects"],
+                "roi_percent": total["roi_percent"],
+            }
+        )
+    return sorted(result, key=lambda d: -d["annual_benefit_eur"])
 
 
 def dashboard(ctx: Context, horizon_years: int) -> dict:
     summaries = ctx.repo.value_by_opportunity(horizon_years)
     ranking: list[dict] = []
-    departments: dict[str, list] = {}
     for row in ctx.repo.rows():
         summary = summaries.get(row.id)
         if summary is None:
             continue
-        departments.setdefault(row.department_name or "Non affecté", []).append(summary)
         ranking.append(
             {
                 "id": row.id,
@@ -89,21 +112,9 @@ def dashboard(ctx: Context, horizon_years: int) -> dict:
                 "payback_months": round(summary.payback_months, 1) if summary.payback_months else None,
             }
         )
-    by_department = []
-    for name, items in departments.items():
-        total = aggregate_portfolio_value(items)
-        by_department.append(
-            {
-                "department": name,
-                "tco_eur": round(total["tco_eur"]),
-                "annual_benefit_eur": round(total["annual_benefit_eur"]),
-                "count": total["projects"],
-                "roi_percent": total["roi_percent"],
-            }
-        )
     return {
         "portfolio": aggregate_portfolio_value(summaries.values()),
         "kpis": [k for k in kpis(ctx) if k["baseline_value"] is not None],
-        "by_department": sorted(by_department, key=lambda d: -d["annual_benefit_eur"]),
+        "by_department": by_department(ctx, summaries),
         "roi_ranking": sorted(ranking, key=lambda r: -r["roi_percent"])[:12],
     }

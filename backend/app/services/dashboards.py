@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter
 
 from app.domain.scoring import matrix_points
+from app.domain.value import aggregate_portfolio_value
 from app.domain.vocabulary import OpportunityStatus, Phase, ProjectStatus
 from app.models.organization import Department
 from app.models.project import Project, Risk
@@ -59,6 +60,22 @@ def _phases(rows: list[PortfolioRow]) -> list[dict]:
     ]
 
 
+def _open_risks(ctx: Context) -> list[dict]:
+    """Risques encore à traiter, avec les deux axes de la carte probabilité × impact."""
+    risks = ctx.repo.list(
+        Risk,
+        Risk.status.in_(("ouvert", "en_attente")),
+        order_by=((Risk.probability * Risk.impact).desc(), Risk.id),
+    )
+    return [
+        {
+            "id": r.id, "title": r.title, "probability": r.probability, "impact": r.impact,
+            "score": r.score, "severity": r.severity, "opportunity_id": r.opportunity_id,
+        }
+        for r in risks
+    ]
+
+
 def matrix(ctx: Context) -> list[dict]:
     return matrix_points(ctx.repo.rows())
 
@@ -69,7 +86,8 @@ def portfolio(ctx: Context) -> list[dict]:
 
 def direction(ctx: Context) -> dict:
     rows = ctx.repo.rows()
-    totals = value.portfolio(ctx)
+    summaries = ctx.repo.value_by_opportunity()
+    totals = aggregate_portfolio_value(summaries.values())
     risks = ctx.repo.risk_counts()
     readiness = diagnostic.readiness(ctx)
 
@@ -103,6 +121,9 @@ def direction(ctx: Context) -> dict:
         "readiness_global": round(readiness.global_score, 1) if readiness and readiness.dimensions else None,
         "total_opportunities": len(rows),
         "budget_eur": budget,
+        "value": totals,
+        "by_department": value.by_department(ctx, summaries),
+        "open_risks": _open_risks(ctx),
     }
 
 
@@ -135,12 +156,13 @@ def department(ctx: Context) -> dict:
         _card("open_risks", "Risques ouverts", risks["open"], f"dont {risks['critical']} à niveau critique",
               tone="negative" if risks["critical"] else "neutral")
     )
-    worst = ctx.repo.list(Risk, order_by=((Risk.probability * Risk.impact).desc(), Risk.id), limit=6)
     return {
         "scope": {**ctx.scope.as_dict(), "department_names": names},
         "kpis": cards,
         "phases": _phases(rows),
         "opportunities": [_row(row) for row in rows[:8]],
+        "value": totals if has_finance else None,
+        "open_risks": _open_risks(ctx),
         "projects": [
             {
                 "id": p.id,
@@ -160,11 +182,4 @@ def department(ctx: Context) -> dict:
         ]
         if has_finance
         else [],
-        "risks": [
-            {
-                "id": r.id, "title": r.title, "category": r.category,
-                "score": r.score, "severity": r.severity, "status": r.status,
-            }
-            for r in worst
-        ],
     }

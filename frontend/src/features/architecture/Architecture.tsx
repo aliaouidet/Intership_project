@@ -12,7 +12,7 @@ import { DataTable } from "@/components/DataTable";
 import type { Column } from "@/components/DataTable";
 import { FormDialog } from "@/components/FormDialog";
 import type { Field } from "@/components/FormDialog";
-import { ErrorState, Loading, Section, Tabs } from "@/components/ui";
+import { CellMeter, ErrorState, Loading, Section, Tabs } from "@/components/ui";
 import { useDepartments } from "@/features/admin/queries";
 import { useAuth } from "@/features/auth/auth";
 import { formatNumber, plural } from "@/lib/format";
@@ -29,7 +29,9 @@ const KINDS: Record<string, string> = {
 };
 
 const grade = (value: number) => (
-  <span className={value < 2 ? "alert-text" : undefined}>{value} sur 5</span>
+  <CellMeter ratio={value / 5}>
+    <span className={value < 2 ? "alert-text" : undefined}>{value} sur 5</span>
+  </CellMeter>
 );
 
 function Inventory<T extends { id: number; name: string }>({

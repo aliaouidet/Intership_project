@@ -1,8 +1,8 @@
 /**
  * Matrice impact et faisabilité.
  *
- * Chaque point porte son rang de priorité, celui de la liste voisine : le numéro
- * identifie l'opportunité sans dépendre d'une couleur. Deux points qui se recouvrent
+ * Chaque bulle porte son rang de priorité, celui de la liste voisine, et sa surface suit
+ * le bénéfice attendu. Deux points qui se recouvrent
  * sont écartés, et un trait relie alors le numéro à sa position exacte.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -13,8 +13,10 @@ import { EmptyState } from "@/components/ui";
 import { formatEuro, plural } from "@/lib/format";
 
 const HEIGHT = 440;
-const SIZE = 26;
-const PAD = 18;
+/** Rayons extrêmes : le plus petit laisse lire le rang, le plus grand ne masque pas ses voisins. */
+const RADIUS = [13, 27];
+const NARROW_RADIUS = [11, 16];
+const PAD = 30;
 /** Marge haute et basse : les noms des zones s'y lisent sans être recouverts. */
 const PAD_Y = 42;
 
@@ -24,10 +26,11 @@ interface Placed {
   y: number;
   left: number;
   top: number;
+  radius: number;
 }
 
 /** Écarte les points trop proches, pas à pas, sans sortir du cadre. */
-export function spread(points: Placed[], width: number, height: number, gap = SIZE + 3): Placed[] {
+export function spread(points: Placed[], width: number, height: number): Placed[] {
   const placed = points.map((item) => ({ ...item }));
   for (let round = 0; round < 160; round += 1) {
     let moved = false;
@@ -38,6 +41,7 @@ export function spread(points: Placed[], width: number, height: number, gap = SI
         const dx = b.left - a.left;
         const dy = b.top - a.top;
         const distance = Math.hypot(dx, dy);
+        const gap = a.radius + b.radius + 2;
         if (distance >= gap) continue;
         moved = true;
         // Deux points confondus partent dans une direction propre à leur rang.
@@ -85,6 +89,7 @@ export function ImpactMatrix({
 
   const fromX = axisStart(points.map((p) => p.feasibility));
   const fromY = axisStart(points.map((p) => p.impact));
+  const richest = Math.max(...points.map((p) => p.benefit), 1);
   const scaleX = (value: number) => PAD + ((value - fromX) / (100 - fromX)) * (width - 2 * PAD);
   const scaleY = (value: number) => HEIGHT - PAD_Y - ((value - fromY) / (100 - fromY)) * (HEIGHT - 2 * PAD_Y);
 
@@ -98,7 +103,10 @@ export function ImpactMatrix({
               .map((point) => {
                 const x = scaleX(point.feasibility);
                 const y = scaleY(point.impact);
-                return { point, x, y, left: x, top: y };
+                const share = Math.sqrt(Math.max(0, point.benefit) / richest);
+                const [small, large] = width < 460 ? NARROW_RADIUS : RADIUS;
+                const radius = small + share * (large - small);
+                return { point, x, y, left: x, top: y, radius };
               }),
             width,
             HEIGHT,
@@ -124,7 +132,7 @@ export function ImpactMatrix({
               <path className="matrix-rule" d={`M${midX} 0V${HEIGHT}M0 ${midY}H${width}`} />
               {placed.map(
                 ({ point, x, y, left, top }) =>
-                  Math.hypot(left - x, top - y) > 5 && (
+                  Math.hypot(left - x, top - y) > 9 && (
                     <g key={point.id} className="matrix-leader">
                       <path d={`M${x} ${y}L${left} ${top}`} />
                       <circle cx={x} cy={y} r={2} />
@@ -144,12 +152,18 @@ export function ImpactMatrix({
             <span className="matrix-zone" style={{ left: 10, bottom: 8 }}>
               À écarter
             </span>
-            {placed.map(({ point, left, top }) => (
+            {placed.map(({ point, left, top, radius }) => (
               <Link
                 key={point.id}
                 to={`/fiches/${point.id}`}
-                className={point.id === active ? "matrix-point active" : "matrix-point"}
-                style={{ left, top }}
+                className={[
+                  "matrix-point",
+                  point.quadrant === "prioritaire" && "target",
+                  point.id === active && "active",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={{ left, top, width: radius * 2, height: radius * 2 }}
                 aria-label={`${point.title}, impact ${point.impact}, faisabilité ${point.feasibility}`}
                 onMouseEnter={() => onActive(point.id)}
                 onMouseLeave={() => onActive(null)}
@@ -164,7 +178,7 @@ export function ImpactMatrix({
                 className="matrix-tip"
                 style={{
                   left: Math.max(8, Math.min(width - 248, current.left - 120)),
-                  ...(current.top > 150 ? { bottom: HEIGHT - current.top + 20 } : { top: current.top + 20 }),
+                  ...(current.top > 150 ? { bottom: HEIGHT - current.top + current.radius + 8 } : { top: current.top + current.radius + 8 }),
                 }}
               >
                 <strong>{current.point.title}</strong>
@@ -179,7 +193,7 @@ export function ImpactMatrix({
         )}
       </div>
       <figcaption className="matrix-axis-x">
-        Faisabilité technique, de {fromX} à 100. Les traits marquent le seuil de 50.
+        Faisabilité technique, de {fromX} à 100. La taille suit le bénéfice attendu.
         {unscored > 0 && ` ${plural(unscored, "dossier")} à noter avant de figurer ici.`}
       </figcaption>
     </figure>

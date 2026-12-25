@@ -1,13 +1,15 @@
 /** Projets du périmètre : phase, prochaine gate, avancement. */
 import { Link } from "react-router-dom";
 
-import type { Project } from "@/api/types";
+import type { ProjectListItem } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
+import { ChartPanel } from "@/components/charts/ChartPanel";
+import { Gantt } from "@/components/charts/Gantt";
 import { EmptyState, ErrorState, Loading, Meter, Section, Status } from "@/components/ui";
 import { PHASE_LABELS, formatDate, formatPercent, plural } from "@/lib/format";
 import { useProjects } from "./queries";
 
-function ProjectList({ projects }: { projects: Project[] }) {
+function ProjectList({ projects }: { projects: ProjectListItem[] }) {
   return (
     <ul className="records">
       {projects.map((project) => (
@@ -32,6 +34,45 @@ function ProjectList({ projects }: { projects: Project[] }) {
   );
 }
 
+const GATES = [
+  { label: "Prochaine gate", color: "var(--ink)", diamond: true },
+  { label: "Gate en retard", color: "var(--red)", diamond: true },
+  { label: "Aujourd'hui", color: "var(--series-2)", line: true },
+];
+
+function Schedule({ projects }: { projects: ProjectListItem[] }) {
+  const phases = projects[0].stages.map((stage, index) => ({ label: stage.name, color: `var(--step-${index + 1})` }));
+  return (
+    <ChartPanel
+      title="Calendrier"
+      legend={[...phases, ...GATES]}
+      table={{
+        columns: ["Projet", "Phase", "Début", "Prochaine gate"],
+        rows: projects.map((project) => [
+          project.name,
+          PHASE_LABELS[project.phase] ?? project.phase,
+          project.start_date ? formatDate(project.start_date) : "Non fixé",
+          project.next_gate_date ? formatDate(project.next_gate_date) : "Non fixée",
+        ]),
+      }}
+    >
+      <Gantt
+        rows={projects.map((project) => ({
+          key: project.id,
+          label: project.name,
+          to: `/projets/${project.id}`,
+          bars: project.stages.flatMap((stage, index) =>
+            stage.start_date ? [{ label: stage.name, from: stage.start_date, to: stage.end_date, step: index + 1 }] : [],
+          ),
+          gate: project.next_gate_date
+            ? { label: project.next_gate_label ?? "Prochaine gate", date: project.next_gate_date }
+            : null,
+        }))}
+      />
+    </ChartPanel>
+  );
+}
+
 export default function Projects() {
   const { data, isLoading, error } = useProjects();
   const closed = data?.filter((project) => ["termine", "arrete"].includes(project.status)) ?? [];
@@ -46,7 +87,14 @@ export default function Projects() {
         {data?.length === 0 && (
           <EmptyState label="Aucun projet. Un projet s'ouvre quand le comité approuve une fiche." />
         )}
-        {open.length > 0 && <ProjectList projects={open} />}
+        {open.length > 0 && (
+          <>
+            <Schedule projects={open} />
+            <Section title="Avancement">
+              <ProjectList projects={open} />
+            </Section>
+          </>
+        )}
         {closed.length > 0 && (
           <Section title="Clos">
             <ProjectList projects={closed} />

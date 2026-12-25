@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, get } from "@/api/client";
-import type { Decision, Issue, Milestone, Project, ProjectDetail, Task } from "@/api/types";
+import type { Decision, Issue, Milestone, ProjectListItem, ProjectDetail, Task } from "@/api/types";
 import { useInvalidateWorkflow } from "@/features/sheets/queries";
 
 export const useProjects = () =>
-  useQuery({ queryKey: ["projects"], queryFn: () => get<Project[]>("/projects") });
+  useQuery({ queryKey: ["projects"], queryFn: () => get<ProjectListItem[]>("/projects") });
 
 export const useProject = (id: number) =>
   useQuery({ queryKey: ["project", id], queryFn: () => get<ProjectDetail>(`/projects/${id}`) });

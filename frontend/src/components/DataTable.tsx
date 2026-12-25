@@ -88,7 +88,7 @@ export function DataTable<T extends { id: number | string }>({
   };
 
   return (
-    <>
+    <div className="table-box">
       <table className="table">
         <caption className="visually-hidden">{label}</caption>
         <thead>
@@ -141,6 +141,6 @@ export function DataTable<T extends { id: number | string }>({
           </button>
         </nav>
       )}
-    </>
+    </div>
   );
 }

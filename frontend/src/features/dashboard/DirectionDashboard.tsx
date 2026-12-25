@@ -5,12 +5,13 @@ import { Link } from "react-router-dom";
 import type { DirectionDashboard as Data } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
 import { IconPlus } from "@/components/Icons";
-import { EmptyState, ErrorState, Figure, Loading, Meter, Section, Status } from "@/components/ui";
+import { CashPanel, DepartmentPanel, RiskPanel, SolutionPanel } from "@/components/charts/panels";
+import { EmptyState, ErrorState, Figure, Loading, Meter, Section } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
 import { useSheets } from "@/features/sheets/queries";
-import { currentQuarter, formatDate, formatEuro, formatPercent, plural } from "@/lib/format";
+import { currentQuarter, formatDate, formatEuro, formatPercent } from "@/lib/format";
 import { ImpactMatrix } from "./ImpactMatrix";
-import { PhaseStrip } from "./PhaseStrip";
+import { PhaseColumns } from "./PhaseColumns";
 import { useDashboard } from "./queries";
 
 function Summary({ data }: { data: Data }) {
@@ -43,7 +44,9 @@ function Summary({ data }: { data: Data }) {
           label="Maturité IA"
           value={`${Math.round(data.readiness_global)}/100`}
           note={<Link to="/diagnostic">Voir le diagnostic</Link>}
-        />
+        >
+          <Meter ratio={data.readiness_global / 100} />
+        </Figure>
       )}
     </dl>
   );
@@ -91,15 +94,16 @@ function Priorities({ data }: { data: Data }) {
   const { can } = useAuth();
   const [active, setActive] = useState<number | null>(null);
   return (
-    <Section
-      title="Que lancer ensuite"
-      note="Le numéro est le rang de priorité, dans la matrice comme dans la liste."
-      action={can("portfolio.read") && <Link to="/portefeuille">Tout le portefeuille</Link>}
-    >
-      <div className="split">
+    <div className="split">
+      <Section title="Impact et faisabilité" note="Le numéro est le rang de priorité">
         <ImpactMatrix points={data.matrix} active={active} onActive={setActive} />
+      </Section>
+      <Section
+        title="Que lancer ensuite"
+        action={can("portfolio.read") && <Link to="/portefeuille">Tout voir</Link>}
+      >
         <ol className="ranking">
-          {data.top_priorities.map((row) => (
+          {data.top_priorities.slice(0, 8).map((row) => (
             <li key={row.id}>
               <Link
                 to={`/fiches/${row.id}`}
@@ -112,9 +116,7 @@ function Priorities({ data }: { data: Data }) {
                 <span className="ranking-rank">{row.priority_rank ?? ""}</span>
                 <span className="record-main">
                   <strong>{row.title}</strong>
-                  <span>
-                    {row.department_name ?? "Sans département"}, <Status code={row.status} />
-                  </span>
+                  <span>{row.department_name ?? "Sans département"}</span>
                 </span>
                 <span className="ranking-score" title="Score de priorité sur 100">
                   {Math.round(row.priority_score)}
@@ -123,8 +125,8 @@ function Priorities({ data }: { data: Data }) {
             </li>
           ))}
         </ol>
-      </div>
-    </Section>
+      </Section>
+    </div>
   );
 }
 
@@ -152,14 +154,19 @@ export default function DirectionDashboard() {
         {data && (
           <>
             <Summary data={data} />
-            <PendingDecisions />
+            <div className="split">
+              <CashPanel data={data.value} />
+              <PendingDecisions />
+            </div>
             <Priorities data={data} />
-            <Section
-              title="Avancement du portefeuille"
-              note={`${plural(data.total_opportunities, "dossier")}, de l'idée à la production`}
-            >
-              <PhaseStrip phases={data.phases} />
-            </Section>
+            <div className="split split-even">
+              <PhaseColumns phases={data.phases} link={can("portfolio.read") ? "/portefeuille" : undefined} />
+              <RiskPanel risks={data.open_risks} />
+            </div>
+            <div className="split split-even">
+              <DepartmentPanel rows={data.by_department} />
+              <SolutionPanel labels={data.matrix.map((point) => point.ai_type_label)} />
+            </div>
           </>
         )}
       </Page>

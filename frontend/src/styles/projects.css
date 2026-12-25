@@ -2,7 +2,11 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
-  margin-bottom: 32px;
+  margin-bottom: var(--gap);
+  padding: 18px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 
 .stages li {
@@ -25,7 +29,7 @@
 }
 
 .stages .current {
-  border-color: #e0a63f;
+  border-color: var(--amber-mark);
   color: var(--text);
 }
 

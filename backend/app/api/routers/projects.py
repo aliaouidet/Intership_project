@@ -17,6 +17,7 @@ from app.schemas.project import (
     MitigationOut,
     ProjectCreate,
     ProjectDetail,
+    ProjectListItem,
     ProjectOut,
     ProjectUpdate,
     RiskCreate,
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/projects", tags=["M9 - Suivi du cycle de vie"])
 READ, MANAGE = allow("project.read"), allow("project.manage")
 
 
-@router.get("", response_model=list[ProjectOut], dependencies=READ, summary="Lister les projets")
+@router.get("", response_model=list[ProjectListItem], dependencies=READ, summary="Lister les projets")
 def list_projects(ctx: Ctx, phase: str | None = None, status: str | None = None) -> list[Project]:
     return projects.search(ctx, phase, status)
 

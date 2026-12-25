@@ -122,6 +122,9 @@ def aggregate_portfolio_value(summaries: Iterable[ValueSummary]) -> dict:
     paybacks = [s.payback_months for s in items if s.payback_months is not None]
     return {
         "projects": len(items),
+        "horizon_years": items[0].horizon_years if items else 3,
+        "capex_eur": round(sum(s.capex_eur for s in items), 2),
+        "opex_annual_eur": round(sum(s.opex_annual_eur for s in items), 2),
         "tco_eur": round(tco, 2),
         "annual_benefit_eur": round(benefit, 2),
         "cumulated_benefit_eur": round(cumulated, 2),

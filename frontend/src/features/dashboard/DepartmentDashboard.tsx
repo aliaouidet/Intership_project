@@ -4,11 +4,12 @@ import { Link } from "react-router-dom";
 import type { KpiCardData } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
 import { IconPlus } from "@/components/Icons";
+import { CashPanel, RiskPanel } from "@/components/charts/panels";
 import { KpiList } from "@/components/KpiList";
 import { EmptyState, ErrorState, Figure, Loading, Meter, Section, Status } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
-import { formatDate, formatEuro, formatNumber, formatPercent, severityLabel } from "@/lib/format";
-import { PhaseStrip } from "./PhaseStrip";
+import { formatDate, formatEuro, formatNumber, formatPercent } from "@/lib/format";
+import { PhaseColumns } from "./PhaseColumns";
 import { useDepartmentDashboard } from "./queries";
 
 const display = (kpi: KpiCardData) =>
@@ -52,35 +53,42 @@ export default function DepartmentDashboard() {
               ))}
             </dl>
 
-            <Section
-              title="Opportunités les mieux classées"
-              action={can("opportunity.read") && <Link to="/opportunites">Toutes les opportunités</Link>}
-            >
-              {data.opportunities.length === 0 ? (
-                <EmptyState label="Aucune opportunité pour l'instant. Déposez la première pour lancer son instruction." />
-              ) : (
-                <ul className="records">
-                  {data.opportunities.map((row) => (
-                    <li key={row.id}>
-                      <Link className="record" to={`/fiches/${row.id}`}>
-                        <span className="record-main">
-                          <strong>{row.title}</strong>
-                          <span>
-                            {row.ai_type_label ?? "Non qualifié"}, {row.phase_label.toLowerCase()}
+            <div className="split">
+              <Section
+                title="Opportunités les mieux classées"
+                action={can("opportunity.read") && <Link to="/opportunites">Toutes les opportunités</Link>}
+              >
+                {data.opportunities.length === 0 ? (
+                  <EmptyState label="Aucune opportunité pour l'instant. Déposez la première pour lancer son instruction." />
+                ) : (
+                  <ul className="records">
+                    {data.opportunities.map((row) => (
+                      <li key={row.id}>
+                        <Link className="record" to={`/fiches/${row.id}`}>
+                          <span className="record-main">
+                            <strong>{row.title}</strong>
+                            <span>
+                              {row.ai_type_label ?? "Non qualifié"}, {row.phase_label.toLowerCase()}
+                            </span>
                           </span>
-                        </span>
-                        <span className="record-status">
-                          <Status code={row.status} />
-                        </span>
-                        <span className="ranking-score" title="Score de priorité sur 100">
-                          {Math.round(row.priority_score)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                          <span className="record-status">
+                            <Status code={row.status} />
+                          </span>
+                          <span className="ranking-score" title="Score de priorité sur 100">
+                            {Math.round(row.priority_score)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Section>
+              {data.value && data.value.projects > 0 ? (
+                <CashPanel data={data.value} title="Quand c'est rentable" />
+              ) : (
+                <PhaseColumns phases={data.phases} />
               )}
-            </Section>
+            </div>
 
             <div className="split split-even">
               <Section title="Projets" action={can("project.read") && <Link to="/projets">Tous les projets</Link>}>
@@ -108,36 +116,16 @@ export default function DepartmentDashboard() {
                   </ul>
                 )}
               </Section>
-
-              <Section title="Risques les plus élevés" note="Probabilité × impact, sur 25">
-                {data.risks.length === 0 ? (
-                  <EmptyState label="Aucun risque déclaré." />
-                ) : (
-                  <ul className="records">
-                    {data.risks.map((risk) => (
-                      <li key={risk.id} className="record">
-                        <span className="record-main">
-                          <strong>{risk.title}</strong>
-                          <span className="capitalize">{risk.category ?? "Sans catégorie"}</span>
-                        </span>
-                        <span className={risk.score >= 16 ? "alert-text" : undefined}>
-                          {severityLabel(risk.severity)} ({risk.score})
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
+              <RiskPanel risks={data.open_risks} />
             </div>
 
-            <Section title="Avancement des dossiers">
-              <PhaseStrip phases={data.phases} />
-            </Section>
-
-            {data.kpi_progress.length > 0 && (
-              <Section title="Indicateurs métier" note="Part du chemin parcouru entre le départ et la cible">
-                <KpiList kpis={data.kpi_progress} />
-              </Section>
+            {data.value && data.value.projects > 0 && (
+              <div className="split split-even">
+                <PhaseColumns phases={data.phases} />
+                <Section title="Indicateurs métier" note="Le trait pointillé est la cible">
+                  <KpiList kpis={data.kpi_progress} />
+                </Section>
+              </div>
             )}
           </>
         )}

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.domain.scoring import CRITERION_LABELS
 from app.domain.value import ValueSummary, summarize
 from app.models.governance import CodeSequence
 from app.models.opportunity import AIRecommendation, Opportunity
@@ -111,6 +112,16 @@ class PortfolioRepository(ScopedRepository):
             )
         ).one()
         return dict(row._mapping)
+
+    def criteria_average(self) -> dict[str, float]:
+        """Moyenne de chaque critère sur les opportunités déjà notées du périmètre."""
+        columns = [getattr(Opportunity, name) for name in CRITERION_LABELS]
+        row = self.db.execute(
+            self.scoped(Opportunity)
+            .where(sum(columns) > 0)
+            .with_only_columns(*(func.avg(column).label(column.key) for column in columns))
+        ).one()
+        return {key: round(float(value or 0.0), 1) for key, value in row._mapping.items()}
 
     def size(self) -> int:
         """Taille du portefeuille de l'organisation, dénominateur du rang affiché."""

@@ -55,7 +55,8 @@ from app.models import (
 from app.models.base import Phase, RiskLevel
 
 ORG_CODE = "MEDICACOM"
-TODAY = date(2026, 9, 24)
+# La démonstration vit au présent : échéances et relevés se placent autour du jour du seed.
+TODAY = date.today()
 
 
 # ======================================================================================
@@ -894,13 +895,14 @@ def _seed_kpis(db: Session, org: Organization, opportunities: dict[str, Opportun
         # Trois relevés trimestriels entre la baseline et la valeur courante
         for index in range(3):
             ratio = (index + 1) / 3
+            measured_on = TODAY - timedelta(days=90 * (3 - index))
             db.add(
                 Measurement(
                     organization_id=org.id,
                     kpi_id=kpi.id,
-                    measured_on=TODAY - timedelta(days=90 * (3 - index)),
+                    measured_on=measured_on,
                     value=round(baseline + (current - baseline) * ratio, 2),
-                    period_label=f"T{index + 1} 2026",
+                    period_label=f"T{(measured_on.month - 1) // 3 + 1} {measured_on.year}",
                     source="Relevé mensuel consolidé",
                 )
             )
@@ -1054,6 +1056,17 @@ def _gate_label(phase: str) -> str:
     return f"Revue de valeur {current.lower()}"
 
 
+def _stage_dates(index: int, current_rank: int) -> tuple[dict[int, date], dict[int, date]]:
+    """Phases enchaînées, de durées variées, la phase en cours ayant commencé récemment."""
+    start = TODAY - timedelta(days=15 + (index * 13) % 40)
+    starts, ends = {current_rank: start}, {}
+    for sequence in range(current_rank - 1, -1, -1):
+        ends[sequence] = start
+        start -= timedelta(days=(25, 40, 60, 75)[sequence] + (index * 7 + sequence * 11) % 20)
+        starts[sequence] = start
+    return starts, ends
+
+
 def _seed_projects(
     db: Session,
     org: Organization,
@@ -1070,6 +1083,7 @@ def _seed_projects(
         opportunity = opportunities[code]
         budget, committed, progress = PROJECT_BUDGETS[code]
         current_rank = order[opportunity.phase]
+        starts, ends = _stage_dates(index, current_rank)
 
         project = Project(
             organization_id=org.id,
@@ -1082,8 +1096,9 @@ def _seed_projects(
             sponsor=opportunity.sponsor,
             business_owner=opportunity.business_owner,
             technical_owner=opportunity.technical_owner,
-            start_date=TODAY - timedelta(days=180 + index * 5),
-            next_gate_date=TODAY + timedelta(days=6),
+            start_date=starts[0],
+            # Une gate en retard : le cas que le suivi doit faire ressortir.
+            next_gate_date=TODAY + timedelta(days=-4 if index == 3 else 6 + (index * 11) % 50),
             next_gate_label=_gate_label(opportunity.phase),
             budget_eur=budget,
             committed_eur=committed,
@@ -1109,8 +1124,8 @@ def _seed_projects(
                 status=status,
                 gate_passed=passed,
                 gate_criteria=criteria,
-                start_date=TODAY - timedelta(days=170 - sequence * 30) if sequence <= current_rank else None,
-                end_date=TODAY - timedelta(days=150 - sequence * 30) if sequence < current_rank else None,
+                start_date=starts.get(sequence),
+                end_date=ends.get(sequence),
             )
             db.add(stage)
             db.flush()

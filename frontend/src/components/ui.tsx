@@ -7,7 +7,7 @@ import { errorMessage } from "@/api/client";
 import { STATUS_LABELS } from "@/lib/format";
 import { IconAlert } from "./Icons";
 
-/** Bloc de page : un titre, un filet, aucun cadre. */
+/** Bloc de page : un panneau et son titre. */
 export function Section({
   title,
   note,
@@ -57,12 +57,23 @@ export function Figure({
   );
 }
 
-/** Statut d'un dossier. Seuls une attente ou un refus demandent de la couleur. */
+const TONES: Record<string, string> = {
+  en_attente: "badge-amber",
+  soumis: "badge-amber",
+  en_revision: "badge-amber",
+  rejete: "badge-red",
+  arrete: "badge-red",
+  approuve: "badge-green",
+  en_run: "badge-green",
+  termine: "badge-green",
+  actif: "badge-blue",
+  en_poc: "badge-blue",
+  business_case: "badge-blue",
+};
+
+/** Statut d'un dossier : ambre attend une décision, rouge est clos, vert est acquis. */
 export function Status({ code }: { code: string }) {
-  const label = STATUS_LABELS[code] ?? code;
-  if (code === "en_attente" || code === "soumis") return <span className="badge badge-amber">{label}</span>;
-  if (code === "rejete" || code === "arrete") return <span className="alert-text">{label}</span>;
-  return <span>{label}</span>;
+  return <span className={`badge status ${TONES[code] ?? ""}`}>{STATUS_LABELS[code] ?? code}</span>;
 }
 
 /** Barre de proportion ; la valeur est toujours écrite à côté. */
@@ -71,6 +82,16 @@ export function Meter({ ratio }: { ratio: number }) {
   return (
     <span className="bar-track" aria-hidden="true">
       <span className="bar-fill" style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
+/** Valeur chiffrée d'un tableau, doublée d'une petite barre pour comparer les lignes. */
+export function CellMeter({ ratio, children }: { ratio: number; children: ReactNode }) {
+  return (
+    <span className="cell-meter">
+      {children}
+      <Meter ratio={ratio} />
     </span>
   );
 }
@@ -95,30 +116,6 @@ export function ErrorState({ error }: { error: unknown }) {
 
 export function EmptyState({ label }: { label: string }) {
   return <p className="empty">{label}</p>;
-}
-
-/** Barre horizontale libellée, valeur à droite. */
-export function BarRow({
-  label,
-  value,
-  max,
-  display,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  display: string;
-}) {
-  const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  return (
-    <div className="bar-row">
-      <div className="bar-label">{label}</div>
-      <div className="bar-track">
-        <div className="bar-fill" style={{ width: `${ratio * 100}%` }} />
-      </div>
-      <div className="bar-value">{display}</div>
-    </div>
-  );
 }
 
 export function KeyValue({ label, value }: { label: string; value: ReactNode }) {

@@ -5,8 +5,11 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "@/api/client";
 import type { ProjectSheet as Sheet } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
+import { ChartPanel } from "@/components/charts/ChartPanel";
+import { Radar } from "@/components/charts/Radar";
+import { CashPanel } from "@/components/charts/panels";
 import { KpiList } from "@/components/KpiList";
-import { BarRow, EmptyState, ErrorState, KeyValue, Loading, Section, Status } from "@/components/ui";
+import { EmptyState, ErrorState, KeyValue, Loading, Section, Status } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
 import { useOpportunity } from "@/features/opportunities/queries";
 import { PHASE_LABELS, formatDecimal, formatEuro, formatPercent, severityLabel } from "@/lib/format";
@@ -110,12 +113,43 @@ function Risks({ risks }: { risks: Sheet["risks"] }) {
   );
 }
 
+const scored = (priority: Sheet["priority"]) => priority.contributions.some((item) => item.value !== 0);
+
+function Profile({ priority }: { priority: Sheet["priority"] }) {
+  const average = (criterion: string) => priority.portfolio_average[criterion] ?? 0;
+  return (
+    <ChartPanel
+      title="Forces et faiblesses"
+      legend={[
+        { label: "Ce dossier", color: "var(--series-1)" },
+        { label: "Moyenne du portefeuille", color: "var(--muted)", dashed: true },
+      ]}
+      table={{
+        columns: ["Critère", "Ce dossier", "Moyenne"],
+        rows: priority.contributions.map((item) => [
+          item.label,
+          Math.round(item.value),
+          Math.round(average(item.criterion)),
+        ]),
+      }}
+    >
+      <Radar
+        axes={priority.contributions.map((item) => ({
+          label: item.label,
+          value: item.value,
+          average: average(item.criterion),
+        }))}
+      />
+    </ChartPanel>
+  );
+}
+
 function Priority({ priority }: { priority: Sheet["priority"] }) {
   const { can } = useAuth();
   return (
     <section className="aside-block">
       <h2>Score de priorité</h2>
-      {priority.contributions.every((item) => item.value === 0) ? (
+      {!scored(priority) ? (
         <p className="muted">Pas encore évalué : les six critères sont notés lors de l'instruction.</p>
       ) : (
         <>
@@ -126,17 +160,6 @@ function Priority({ priority }: { priority: Sheet["priority"] }) {
             {priority.rank ? `Rang ${priority.rank} sur ${priority.portfolio_size}` : "Pas encore classé"}
             {priority.wave && `, vague ${priority.wave}`}
           </p>
-          <div className="score-detail">
-            {priority.contributions.map((item) => (
-              <BarRow
-                key={item.criterion}
-                label={item.label}
-                value={item.value}
-                max={100}
-                display={String(Math.round(item.value))}
-              />
-            ))}
-          </div>
           {priority.risk_penalty > 0 && (
             <KeyValue label="Pénalité de risque" value={`− ${formatDecimal(priority.risk_penalty)}`} />
           )}
@@ -260,6 +283,12 @@ export default function ProjectSheet() {
               </aside>
               <div>
                 <Need sheet={sheet} />
+                <div className="chart-pair">
+                  {scored(sheet.priority) && <Profile priority={sheet.priority} />}
+                  {sheet.business_case && sheet.business_case.tco_eur > 0 && (
+                    <CashPanel data={sheet.business_case} title="Quand c'est rentable" />
+                  )}
+                </div>
                 <Solution recommendation={sheet.recommendation} />
                 <Section title="Indicateurs de réussite">
                   <KpiList kpis={sheet.kpis} />

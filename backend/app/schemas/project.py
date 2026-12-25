@@ -258,6 +258,12 @@ class ProjectOut(ORMModel, ProjectBase):
     code: str
 
 
+class ProjectListItem(ProjectOut):
+    """Les phases accompagnent la liste : c'est elles qui dessinent le calendrier."""
+
+    stages: list[StageOut] = []
+
+
 class ProjectDetail(ProjectOut):
     stages: list[StageOut] = []
     risks: list[RiskOut] = []

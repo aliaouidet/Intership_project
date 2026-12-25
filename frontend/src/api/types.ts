@@ -43,6 +43,7 @@ export type Approval = S["ApprovalOut"];
 export type SheetDocument = S["DocumentOut"];
 export type SheetDocumentDetail = S["DocumentDetail"];
 export type Project = S["ProjectOut"];
+export type ProjectListItem = S["ProjectListItem"];
 export type ProjectDetail = S["ProjectDetail"];
 export type Stage = S["StageOut"];
 export type Risk = S["RiskOut"];
@@ -199,26 +200,14 @@ export interface KpiProgress {
   target_label?: string | null;
   progress_percent?: number | null;
   opportunity_id?: number | null;
+  /** Relevés datés, du plus ancien au plus récent. Absents d'une fiche. */
+  history?: { date: string; value: number }[];
 }
 
 export interface ValueDashboard {
-  portfolio: {
-    projects: number;
-    tco_eur: number;
-    annual_benefit_eur: number;
-    cumulated_benefit_eur: number;
-    net_value_eur: number;
-    roi_percent: number;
-    average_payback_months?: number | null;
-  };
+  portfolio: S["PortfolioValue"];
   kpis: KpiProgress[];
-  by_department: {
-    department: string;
-    tco_eur: number;
-    annual_benefit_eur: number;
-    roi_percent: number;
-    count: number;
-  }[];
+  by_department: S["DepartmentValue"][];
   roi_ranking: {
     id: number;
     code: string;
@@ -275,6 +264,7 @@ export interface ProjectSheet {
   priority: ScoreExplanation & {
     rank?: number | null;
     portfolio_size: number;
+    portfolio_average: Record<string, number>;
     wave?: number | null;
   };
   document: { id: number; status: string; current_version: number } | null;
@@ -291,6 +281,9 @@ export interface DepartmentDashboard {
   kpis: KpiCardData[];
   phases: PhaseBucket[];
   opportunities: PortfolioRow[];
+  /** Absent sans droit financier. */
+  value: S["PortfolioValue"] | null;
+  open_risks: S["RiskPoint"][];
   projects: {
     id: number;
     code: string;
@@ -303,12 +296,4 @@ export interface DepartmentDashboard {
     next_gate_date?: string | null;
   }[];
   kpi_progress: KpiProgress[];
-  risks: {
-    id: number;
-    title: string;
-    category?: string | null;
-    score: number;
-    severity: string;
-    status: string;
-  }[];
 }

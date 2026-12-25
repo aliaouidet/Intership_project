@@ -99,6 +99,7 @@ def build(ctx: Context, opportunity: Opportunity) -> dict[str, Any]:
             **breakdown.as_dict(),
             "rank": opportunity.priority_rank,
             "portfolio_size": ctx.repo.size(),
+            "portfolio_average": ctx.repo.criteria_average(),
             "wave": opportunity.wave,
         },
         "project": {

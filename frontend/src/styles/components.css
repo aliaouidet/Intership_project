@@ -19,13 +19,13 @@
 }
 
 .btn-primary {
-  border-color: var(--accent-dark);
-  background: var(--accent-dark);
+  border-color: var(--accent);
+  background: var(--accent);
   color: #fff;
 }
 
 .btn-primary:hover {
-  background: #0b4a35;
+  background: var(--accent-dark);
 }
 
 .btn-danger {
@@ -35,7 +35,7 @@
 }
 
 .btn-danger:hover {
-  background: #8c2727;
+  background: #9c2031;
 }
 
 .btn:disabled {
@@ -69,8 +69,45 @@
 }
 
 /* --------------------------------------------------------------- sections */
-.section {
-  margin-top: 48px;
+/* Panneau : chaque bloc de page, et les listes posées seules sur une page. */
+.section,
+.content > .table-box,
+.content > .records,
+.content > .empty,
+.aside-block,
+.wizard > form {
+  min-width: 0;
+  padding: 18px 22px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.section,
+.content > * + .records,
+.content > * + .table-box {
+  margin-top: var(--gap);
+}
+
+.content > .records {
+  padding-block: 6px;
+}
+
+.content > .section:first-child,
+.split > .section,
+.split > * > .section:first-child {
+  margin-top: 0;
+}
+
+.records > li:last-child,
+.ranking li:last-child {
+  border-bottom: 0;
+}
+
+.section > .records,
+.section > .empty,
+.split .ranking {
+  border-top: 0;
 }
 
 .section-head {
@@ -93,10 +130,20 @@
 /* --------------------------------------------------------- ligne de synthèse */
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 24px 32px;
-  padding: 20px 0 22px;
-  border-block: 1px solid var(--border);
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 14px;
+}
+
+.summary + * {
+  margin-top: var(--gap);
+}
+
+.figure {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 
 .figure dt {
@@ -105,11 +152,11 @@
 
 .figure-value {
   display: block;
-  margin-top: 2px;
-  font-size: var(--text-20);
+  margin-top: 4px;
+  font-size: var(--text-28);
   font-weight: 600;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
 }
 
 .figure-note {
@@ -119,7 +166,6 @@
 
 .figure .bar-track {
   margin: 8px 0;
-  max-width: 280px;
 }
 
 /* ------------------------------------------------- listes d'enregistrements */
@@ -187,7 +233,7 @@ a.record:hover strong,
   display: block;
   height: 6px;
   border-radius: 3px;
-  background: #e3eae6;
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -198,18 +244,14 @@ a.record:hover strong,
   background: var(--accent);
 }
 
-.bar-row {
-  display: grid;
-  grid-template-columns: minmax(120px, 210px) 1fr minmax(52px, auto);
-  align-items: center;
-  gap: 14px;
-  padding: 8px 0;
+.cell-meter {
+  display: inline-grid;
+  gap: 5px;
+  width: 72px;
 }
 
-.bar-value {
-  text-align: right;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.cell-meter .bar-track {
+  height: 4px;
 }
 
 /* ------------------------------------------------------------------ badges */
@@ -231,8 +273,34 @@ a.record:hover strong,
 }
 
 .badge-green {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.badge-blue {
   background: var(--accent-soft);
   color: var(--accent-dark);
+}
+
+.badge-red {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* Un état : une pastille et son libellé, jamais la couleur seule. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 99px;
+}
+
+.status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 /* ------------------------------------------------------------------ états */
@@ -298,11 +366,11 @@ a.record:hover strong,
   border-radius: var(--r-lg);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 18px 50px rgb(16 35 28 / 0.25);
+  box-shadow: 0 18px 50px rgb(14 22 51 / 0.22);
 }
 
 .dialog::backdrop {
-  background: rgb(16 35 28 / 0.45);
+  background: rgb(14 22 51 / 0.42);
 }
 
 .dialog-panel {
@@ -538,5 +606,45 @@ a.record:hover strong,
 @media (max-width: 640px) {
   .record .ranking-score {
     margin-left: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .section,
+  .content > .table-box,
+  .content > .records,
+  .content > .empty,
+  .aside-block,
+  .wizard > form {
+    padding: 14px 16px 16px;
+  }
+
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .figure {
+    padding: 12px 14px;
+  }
+
+  .figure-value {
+    font-size: var(--text-20);
+    overflow-wrap: anywhere;
+  }
+
+  /* Un nombre impair de tuiles : la première prend la ligne. */
+  .figure:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* La note passe sous le titre, le bouton reste à sa droite. */
+  .section-head:has(.chart-toggle) h2 {
+    flex: 1;
+  }
+
+  .section-head:has(.chart-toggle) p {
+    order: 1;
+    flex-basis: 100%;
   }
 }

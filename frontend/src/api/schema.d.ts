@@ -2165,6 +2165,21 @@ export interface components {
             /** Site Id */
             site_id?: number | null;
         };
+        /** DepartmentValue */
+        DepartmentValue: {
+            /** Department */
+            department: string;
+            /** Tco Eur */
+            tco_eur: number;
+            /** Annual Benefit Eur */
+            annual_benefit_eur: number;
+            /** Cumulated Benefit Eur */
+            cumulated_benefit_eur: number;
+            /** Count */
+            count: number;
+            /** Roi Percent */
+            roi_percent: number;
+        };
         /** DependencyCreate */
         DependencyCreate: {
             /** Source Opportunity Id */
@@ -2276,6 +2291,11 @@ export interface components {
             total_opportunities: number;
             /** Budget Eur */
             budget_eur: number;
+            value: components["schemas"]["PortfolioValue"];
+            /** By Department */
+            by_department: components["schemas"]["DepartmentValue"][];
+            /** Open Risks */
+            open_risks: components["schemas"]["RiskPoint"][];
         };
         /** DocumentDetail */
         DocumentDetail: {
@@ -3485,6 +3505,29 @@ export interface components {
             /** Risk Score */
             risk_score: number;
         };
+        /** PortfolioValue */
+        PortfolioValue: {
+            /** Projects */
+            projects: number;
+            /** Horizon Years */
+            horizon_years: number;
+            /** Capex Eur */
+            capex_eur: number;
+            /** Opex Annual Eur */
+            opex_annual_eur: number;
+            /** Tco Eur */
+            tco_eur: number;
+            /** Annual Benefit Eur */
+            annual_benefit_eur: number;
+            /** Cumulated Benefit Eur */
+            cumulated_benefit_eur: number;
+            /** Net Value Eur */
+            net_value_eur: number;
+            /** Roi Percent */
+            roi_percent: number;
+            /** Average Payback Months */
+            average_payback_months?: number | null;
+        };
         /** PortfolioValueOut */
         PortfolioValueOut: {
             /** Projects */
@@ -3722,6 +3765,70 @@ export interface components {
              */
             approvals: components["schemas"]["ApprovalOut"][];
         };
+        /**
+         * ProjectListItem
+         * @description Les phases accompagnent la liste : c'est elles qui dessinent le calendrier.
+         */
+        ProjectListItem: {
+            /** Name */
+            name: string;
+            /** Opportunity Id */
+            opportunity_id?: number | null;
+            /** Department Id */
+            department_id?: number | null;
+            /**
+             * Phase
+             * @default cadrage
+             */
+            phase: string;
+            /**
+             * Status
+             * @default actif
+             */
+            status: string;
+            /** Sponsor */
+            sponsor?: string | null;
+            /** Business Owner */
+            business_owner?: string | null;
+            /** Technical Owner */
+            technical_owner?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Next Gate Date */
+            next_gate_date?: string | null;
+            /** Next Gate Label */
+            next_gate_label?: string | null;
+            /**
+             * Budget Eur
+             * @default 0
+             */
+            budget_eur: number;
+            /**
+             * Committed Eur
+             * @default 0
+             */
+            committed_eur: number;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /** Summary */
+            summary?: string | null;
+            /** Id */
+            id: number;
+            /** Organization Id */
+            organization_id: number;
+            /** Code */
+            code: string;
+            /**
+             * Stages
+             * @default []
+             */
+            stages: components["schemas"]["StageOut"][];
+        };
         /** ProjectOut */
         ProjectOut: {
             /** Name */
@@ -3952,6 +4059,23 @@ export interface components {
              * @default []
              */
             mitigations: components["schemas"]["MitigationOut"][];
+        };
+        /** RiskPoint */
+        RiskPoint: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Probability */
+            probability: number;
+            /** Impact */
+            impact: number;
+            /** Score */
+            score: number;
+            /** Severity */
+            severity: string;
+            /** Opportunity Id */
+            opportunity_id?: number | null;
         };
         /** RiskUpdate */
         RiskUpdate: {
@@ -6202,7 +6326,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectOut"][];
+                    "application/json": components["schemas"]["ProjectListItem"][];
                 };
             };
             /** @description Validation Error */
