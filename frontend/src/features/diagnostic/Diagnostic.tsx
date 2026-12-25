@@ -1,148 +1,61 @@
-/** Ecran 2 - Diagnostic AS-IS & Readiness. */
+/** Maturité IA : où en est l'organisation, et ce qui bloque un passage en production. */
 import { useState } from "react";
 
-import { useAssessments, useReadiness } from "@/features/diagnostic/queries";
-import { useSites } from "@/features/admin/queries";
 import type { DimensionScore, Readiness } from "@/api/types";
-import { ReadinessGauge } from "./ReadinessGauge";
-import DiagnosticDrawer from "./DiagnosticDrawer";
-import { IconAlert, IconCheckSquare, IconDownload } from "@/components/Icons";
 import { Page, PageHeader } from "@/app/Layout";
+import { ErrorState, Figure, Loading, Meter, Section } from "@/components/ui";
+import { useSites } from "@/features/admin/queries";
 import { useAuth } from "@/features/auth/auth";
-import { Badge, Card, ErrorState, Loading } from "@/components/ui";
-import { formatDecimal, maturityColor } from "@/lib/format";
+import { formatDecimal, formatPercent, plural } from "@/lib/format";
+import DiagnosticDrawer from "./DiagnosticDrawer";
+import { exportCsv } from "./exportCsv";
+import { useAssessments, useReadiness } from "./queries";
 
-/**
- * Export du diagnostic au format CSV.
- *
- * Le fichier est construit depuis les donnees deja chargees, sans appel supplementaire,
- * et remis par un blob : rien ne transite par l'URL.
- */
-function exportCsv(readiness: Readiness, campaign: string) {
-  const escape = (value: unknown) => {
-    const text = value === null || value === undefined ? "" : String(value);
-    return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-
-  const header = [
-    "Axe", "Code", "Dimension", "Note sur 5", "Poids", "Confiance",
-    "Instruite", "Critique", "Statut", "Preuve",
-  ];
-  const statut = (d: DimensionScore) =>
-    !d.is_answered ? "A instruire" : d.is_blocking ? "Bloquante" : d.is_watch ? "Vigilance" : "Conforme";
-
-  const rows = readiness.dimensions.map((d) => [
-    d.axis === "technique" ? "Technique" : "Metier",
-    d.dimension_code,
-    d.dimension_label,
-    d.is_answered ? d.score : "",
-    d.weight,
-    d.is_answered ? d.confidence : "",
-    d.is_answered ? "oui" : "non",
-    d.is_critical ? "oui" : "non",
-    statut(d),
-    d.evidence ?? "",
-  ]);
-
-  const synthese = [
-    [],
-    ["Score global sur 100", readiness.global_score],
-    ["Niveau de maturite", `${readiness.level} - ${readiness.level_label}`],
-    ["Moyenne technique sur 5", readiness.technical_average],
-    ["Moyenne metier sur 5", readiness.business_average],
-    ["Completion", `${readiness.answered_count}/${readiness.total_count}`],
-  ];
-
-  // Separateur point-virgule : Excel en locale francaise ouvre le fichier sans reglage.
-  const csv = [header, ...rows, ...synthese]
-    .map((row) => row.map(escape).join(";"))
-    .join("\r\n");
-
-  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `diagnostic-readiness-${campaign.replace(/\s+/g, "-").toLowerCase()}.csv`;
-  // L'ancre doit etre attachee au document : un lien detache ne declenche pas le
-  // telechargement dans tous les navigateurs.
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  // La revocation est differee pour ne pas couper le telechargement en cours.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-function MaturityScale({ levels }: { levels: { level: number; label: string }[] }) {
-  const shades = ["#EEF3F0", "#CFE0D8", "#A8CEBC", "#6FBA99", "#2E9A72", "#0F5E44"];
+function Scale({ data }: { data: Readiness }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${levels.length}, 1fr)`, gap: 12 }}>
-      {levels.map((level) => (
-        <div key={level.level}>
-          <div style={{ height: 6, borderRadius: 3, background: shades[level.level] ?? "#EEF3F0" }} />
-          <div
-            style={{
-              fontFamily: "var(--serif)",
-              fontSize: 24,
-              fontWeight: 600,
-              marginTop: 12,
-              textAlign: "center",
-            }}
+    <>
+      <ol className="scale">
+        {data.maturity_scale.map((level) => (
+          <li
+            key={level.level}
+            className={level.level <= data.level ? "reached" : undefined}
+            aria-current={level.level === data.level ? "true" : undefined}
           >
-            {level.level}
-          </div>
-          <div style={{ fontSize: 13, color: "var(--muted)", textAlign: "center" }}>{level.label}</div>
-        </div>
-      ))}
-    </div>
+            <span>{level.level}</span> {level.label}
+          </li>
+        ))}
+      </ol>
+      <p className="prose">{data.level_description}</p>
+    </>
   );
 }
 
-function DimensionList({
-  dimensions,
-  threshold,
-}: {
-  dimensions: DimensionScore[];
-  threshold: number;
-}) {
+function Dimensions({ items }: { items: DimensionScore[] }) {
   return (
-    <div>
-      {dimensions.map((dimension) => {
-        const color = maturityColor(dimension.score, dimension.is_blocking, dimension.is_watch);
-        // Une dimension non instruite s'affiche comme telle : une barre vide et un tiret
-        // valent mieux qu'un zero, qui se lirait comme une note.
-        if (!dimension.is_answered) {
-          return (
-            <div className="bar-row" key={dimension.dimension_code}>
-              <div className="bar-label muted">{dimension.dimension_label}</div>
-              <div className="bar-track" />
-              <div className="bar-value muted" title="Dimension non encore instruite">
-                —
-              </div>
-            </div>
-          );
-        }
-        return (
-          <div className="bar-row" key={dimension.dimension_code}>
-            <div className="bar-label" title={dimension.evidence ?? undefined}>
-              {dimension.dimension_label}
-            </div>
-            <div className="bar-track">
-              <div
-                className="bar-fill"
-                style={{ width: `${(dimension.score / 5) * 100}%`, background: color }}
-              />
-            </div>
-            <div
-              className="bar-value"
-              style={{ color: dimension.score < threshold ? color : "var(--text)" }}
-            >
-              {dimension.score % 1 === 0 ? dimension.score : formatDecimal(dimension.score)}
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <ul className="records">
+      {items.map((item) => (
+        <li key={item.dimension_code} className="record dimension">
+          <span className="record-main">
+            <strong>{item.dimension_label}</strong>
+            <span>{item.evidence || (item.is_answered ? "Aucune preuve jointe" : "Pas encore évaluée")}</span>
+          </span>
+          <span className="record-progress">
+            {item.is_answered ? (
+              <>
+                <span className={item.is_blocking ? "alert-text" : undefined}>
+                  {formatDecimal(item.score)} sur 5{item.is_blocking && ", bloquant"}
+                  {item.is_watch && ", à surveiller"}
+                </span>
+                <Meter ratio={item.score / 5} />
+                <span className="muted">Confiance {formatPercent(item.confidence * 100)}</span>
+              </>
+            ) : (
+              <span className="badge badge-amber">À instruire</span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -154,196 +67,76 @@ export default function Diagnostic() {
   const [editing, setEditing] = useState(false);
 
   const campaign = assessments?.[0];
-  const site = sites?.find((s) => s.id === campaign?.site_id);
-  const technical = data?.dimensions.filter((d) => d.axis === "technique") ?? [];
-  const business = data?.dimensions.filter((d) => d.axis === "metier") ?? [];
+  const site = sites?.find((item) => item.id === campaign?.site_id)?.name ?? "Tous les sites";
+  const axis = (code: string) => data?.dimensions.filter((item) => item.axis === code) ?? [];
 
   return (
     <>
       <PageHeader
-        title="Diagnostic AS-IS & Readiness"
-        subtitle={
-          campaign
-            ? `${site?.name ?? "Toutes implantations"} · ${campaign.campaign ?? "campagne en cours"} · ${Math.round(data?.completion_rate ?? 0)} % complété`
-            : "Aucune campagne enregistrée"
-        }
+        title="Diagnostic de maturité"
+        subtitle={campaign ? [site, campaign.campaign].filter(Boolean).join(", ") : "Aucune campagne ouverte"}
         actions={
-          <>
-            <button
-              type="button"
-              className="btn"
-              disabled={!data}
-              onClick={() => data && exportCsv(data, campaign?.campaign ?? "campagne")}
-            >
-              <IconDownload size={17} />
-              Exporter
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!campaign}
-              onClick={() => setEditing(true)}
-              title={
-                campaign
-                  ? can("diagnostic.answer")
-                    ? "Renseigner les dimensions de la campagne"
-                    : "Consulter le questionnaire de la campagne"
-                  : "Aucune campagne de diagnostic ouverte"
-              }
-            >
-              <IconCheckSquare size={17} />
-              {can("diagnostic.answer") ? "Poursuivre le diagnostic" : "Voir le questionnaire"}
-            </button>
-          </>
+          data && (
+            <>
+              <button type="button" className="btn" onClick={() => exportCsv(data, campaign?.campaign ?? "campagne")}>
+                Exporter en CSV
+              </button>
+              {campaign && (
+                <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>
+                  {can("diagnostic.answer") ? "Compléter le diagnostic" : "Voir le questionnaire"}
+                </button>
+              )}
+            </>
+          )
         }
       />
       <Page>
-        {isLoading && <Loading label="Calcul du readiness..." />}
+        {isLoading && <Loading />}
         {error && <ErrorState error={error} />}
         {data && (
-          <div className="stack">
-            <div className="grid grid-2">
-              <Card dark>
-                <div
-                  style={{
-                    fontSize: 12,
-                    letterSpacing: "0.1em",
-                    textTransform: "uppercase",
-                    color: "#8ba79a",
-                    textAlign: "center",
-                  }}
-                >
-                  Readiness global
-                </div>
-                <ReadinessGauge score={data.global_score} />
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ color: "#3FBF8F", fontSize: 19, fontWeight: 600 }}>
-                    Niveau {data.level} · {data.level_label}
-                  </div>
-                  <div style={{ color: "#9db3a8", fontSize: 13.5, marginTop: 6, lineHeight: 1.5 }}>
-                    {data.level_description}
-                  </div>
-                </div>
-              </Card>
-
-              <Card title="Échelle de maturité (0 → 5)">
-                <MaturityScale levels={data.maturity_scale} />
-
-                {data.blocking_dimensions.length > 0 && (
-                  <div className="alert alert-amber" style={{ marginTop: 26 }}>
-                    <IconAlert size={19} style={{ flex: "0 0 19px", marginTop: 1 }} />
-                    <div>
-                      <b>
-                        {data.blocking_dimensions.length} dimension
-                        {data.blocking_dimensions.length > 1 ? "s" : ""} bloquante
-                        {data.blocking_dimensions.length > 1 ? "s" : ""}
-                      </b>{" "}
-                      sous le seuil :{" "}
-                      {data.blocking_dimensions
-                        .map((d) => `${d.dimension_label} (${d.score})`)
-                        .join(" et ")}
-                      . À remédier avant tout passage en production.
-                    </div>
-                  </div>
-                )}
-
-                {data.watch_dimensions.length > 0 && (
-                  <div className="alert alert-amber" style={{ marginTop: 12, background: "#F4F7F5", color: "var(--muted)" }}>
-                    <IconAlert size={19} style={{ flex: "0 0 19px", marginTop: 1 }} />
-                    <div>
-                      Point de vigilance :{" "}
-                      {data.watch_dimensions.map((d) => `${d.dimension_label} (${d.score})`).join(", ")}
-                      . Non bloquant pour la production, à traiter dans le plan de conduite du changement.
-                    </div>
-                  </div>
-                )}
-              </Card>
-            </div>
-
-            <div className="grid grid-2-even">
-              <Card
-                title="Readiness technique"
-                action={
-                  <span className="card-link" style={{ color: "var(--muted)" }}>
-                    moy. <b style={{ color: "var(--text)" }}>{formatDecimal(data.technical_average)}</b>/5
-                  </span>
-                }
+          <>
+            <dl className="summary">
+              <Figure
+                label="Maturité globale"
+                value={`${Math.round(data.global_score)}/100`}
+                note={`Niveau ${data.level}, ${data.level_label.toLowerCase()}`}
               >
-                <DimensionList dimensions={technical} threshold={data.blocking_threshold} />
-              </Card>
+                <Meter ratio={data.global_score / 100} />
+              </Figure>
+              <Figure label="Volet technique" value={`${formatDecimal(data.technical_average)} sur 5`} />
+              <Figure label="Volet métier" value={`${formatDecimal(data.business_average)} sur 5`} />
+              <Figure
+                label="Dimensions évaluées"
+                value={`${data.answered_count} sur ${data.total_count}`}
+                note={formatPercent(data.completion_rate)}
+              />
+            </dl>
 
-              <Card
-                title="Readiness métier & organisationnel"
-                action={
-                  <span className="card-link" style={{ color: "var(--muted)" }}>
-                    moy. <b style={{ color: "var(--text)" }}>{formatDecimal(data.business_average)}</b>/5
-                  </span>
-                }
+            {data.blocking_dimensions.length > 0 && (
+              <Section
+                title="À corriger avant toute mise en production"
+                note={`${plural(data.blocking_dimensions.length, "dimension")} sous le seuil de ${formatDecimal(data.blocking_threshold)}`}
               >
-                <DimensionList dimensions={business} threshold={data.blocking_threshold} />
-              </Card>
-            </div>
+                <Dimensions items={data.blocking_dimensions} />
+              </Section>
+            )}
 
-            <Card
-              title="Preuves collectées"
-              subtitle={`${data.answered_count} dimension${data.answered_count > 1 ? "s" : ""} instruite${
-                data.answered_count > 1 ? "s" : ""
-              } sur ${data.total_count} · chaque note est adossée à une preuve et pondérée par la confiance`}
-            >
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th>Dimension</th>
-                      <th>Axe</th>
-                      <th>Note</th>
-                      <th>Poids</th>
-                      <th>Confiance</th>
-                      <th>État</th>
-                      <th>Preuve</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.dimensions.map((dimension) => (
-                      <tr key={dimension.dimension_code}>
-                        <td style={{ fontWeight: 500 }}>{dimension.dimension_label}</td>
-                        <td className="muted">
-                          {dimension.axis === "technique" ? "Technique" : "Métier"}
-                        </td>
-                        <td className={dimension.is_answered ? "num" : "muted"}>
-                          {dimension.is_answered ? `${dimension.score}/5` : "—"}
-                        </td>
-                        <td className="muted">{formatDecimal(dimension.weight)}</td>
-                        <td className="muted">
-                          {dimension.is_answered ? `${Math.round(dimension.confidence * 100)} %` : "—"}
-                        </td>
-                        <td>
-                          {!dimension.is_answered ? (
-                            <Badge tone="badge-amber">À instruire</Badge>
-                          ) : dimension.is_blocking ? (
-                            <Badge tone="badge-red">Bloquante</Badge>
-                          ) : dimension.is_watch ? (
-                            <Badge tone="badge-amber">Vigilance</Badge>
-                          ) : (
-                            <span className="muted">Conforme</span>
-                          )}
-                        </td>
-                        <td className="muted" style={{ minWidth: 300 }}>
-                          {dimension.evidence ?? "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </div>
+            <Section title="Position sur l'échelle de maturité">
+              <Scale data={data} />
+            </Section>
+
+            <div className="split split-even">
+              <Section title="Volet technique">
+                <Dimensions items={axis("technique")} />
+              </Section>
+              <Section title="Volet métier et organisation">
+                <Dimensions items={axis("metier")} />
+              </Section>
+            </div>
+          </>
         )}
       </Page>
-
-      {editing && campaign && (
-        <DiagnosticDrawer assessmentId={campaign.id} onClose={() => setEditing(false)} />
-      )}
+      {editing && campaign && <DiagnosticDrawer assessmentId={campaign.id} onClose={() => setEditing(false)} />}
     </>
   );
 }

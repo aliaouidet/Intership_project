@@ -1,0 +1,248 @@
+/* ----------------------------------------------------------------- onglets */
+.tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tab {
+  flex: none;
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-current] {
+  border-color: var(--accent-dark);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tabs + .section,
+.tab-intro + .split > .section {
+  margin-top: 0;
+}
+
+.tab-intro {
+  margin-bottom: 24px;
+}
+
+/* --------------------------------------------------------- messages, textes */
+.alert,
+.notice-box {
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+}
+
+.alert {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.alert svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.alert-red {
+  background: var(--red-soft);
+  color: #7d2929;
+}
+
+.notice-box {
+  margin-bottom: 20px;
+  background: var(--amber-soft);
+}
+
+.notice-box summary {
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.notice-box li {
+  margin-top: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.stack-text > * + * {
+  margin-top: 12px;
+}
+
+.stack-text h3 {
+  margin-top: 20px;
+}
+
+.stack-text h3 + * {
+  margin-top: 4px;
+}
+
+.bullets {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.bullets li + li {
+  margin-top: 3px;
+}
+
+/* ------------------------------------------------------------- fiche projet */
+.figure-name {
+  margin-top: 2px;
+  font-weight: 500;
+}
+
+.sheet {
+  display: grid;
+  gap: 32px 64px;
+  margin-top: 32px;
+}
+
+.sheet .section:first-child {
+  margin-top: 0;
+}
+
+.aside-block {
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+}
+
+.aside-block h2 {
+  margin-bottom: 8px;
+}
+
+/* La décision est la seule action de la page : elle seule est encadrée. */
+.committee {
+  margin-bottom: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.committee > .btn,
+.committee > .link {
+  display: inline-flex;
+  margin-top: 14px;
+}
+
+.score-lead strong {
+  font-family: var(--serif);
+  font-size: var(--text-40);
+  font-weight: 560;
+  line-height: 1.1;
+}
+
+.score-detail {
+  margin: 10px 0;
+}
+
+.score-detail .bar-row {
+  grid-template-columns: 1fr 70px 24px;
+  padding: 5px 0;
+}
+
+.score-detail .bar-value {
+  font-weight: 500;
+}
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.kv b {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1100px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+
+  .sheet aside {
+    order: 2;
+  }
+}
+
+/* -------------------------------------------------------- diagnostic, valeur */
+.scale {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+
+.scale li {
+  padding-top: 8px;
+  border-top: 4px solid var(--border);
+  color: var(--muted);
+}
+
+.scale .reached {
+  border-color: var(--accent);
+}
+
+.scale [aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dimension {
+  align-items: flex-start;
+}
+
+.dimension .record-progress {
+  width: 160px;
+}
+
+.dimension .bar-track {
+  margin: 4px 0;
+}
+
+.summary-lead > .figure:first-child .figure-value {
+  font-family: var(--serif);
+  font-size: var(--text-40);
+  font-weight: 560;
+  line-height: 1.15;
+}
+
+.bars {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 760px) {
+  .scale {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .scale li {
+    padding: 6px 0 6px 12px;
+    border-top: 0;
+    border-left: 4px solid var(--border);
+  }
+
+  .score-detail .bar-row {
+    grid-template-columns: 1fr 90px 24px;
+  }
+}

@@ -1,6 +1,8 @@
 /** Primitives partagées par les écrans. */
 import type { ReactNode } from "react";
 
+import { Link, useSearchParams } from "react-router-dom";
+
 import { errorMessage } from "@/api/client";
 import { STATUS_LABELS } from "@/lib/format";
 import { IconAlert } from "./Icons";
@@ -73,39 +75,6 @@ export function Meter({ ratio }: { ratio: number }) {
   );
 }
 
-export function Card({
-  title,
-  subtitle,
-  action,
-  children,
-  dark = false,
-}: {
-  title?: string;
-  subtitle?: string;
-  action?: ReactNode;
-  children: ReactNode;
-  dark?: boolean;
-}) {
-  return (
-    <section className={dark ? "card card-dark" : "card"}>
-      {(title || action) && (
-        <header className="card-head">
-          <div>
-            {title && <h2 className="card-title">{title}</h2>}
-            {subtitle && <div className="card-sub">{subtitle}</div>}
-          </div>
-          {action && <div className="card-link">{action}</div>}
-        </header>
-      )}
-      {children}
-    </section>
-  );
-}
-
-export function Badge({ tone = "badge-grey", children }: { tone?: string; children: ReactNode }) {
-  return <span className={`badge ${tone}`}>{children}</span>;
-}
-
 export function Loading({ label = "Chargement" }: { label?: string }) {
   return (
     <div className="state" role="status">
@@ -134,44 +103,20 @@ export function BarRow({
   value,
   max,
   display,
-  color = "var(--accent)",
 }: {
   label: string;
   value: number;
   max: number;
   display: string;
-  color?: string;
 }) {
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   return (
     <div className="bar-row">
       <div className="bar-label">{label}</div>
       <div className="bar-track">
-        <div className="bar-fill" style={{ width: `${ratio * 100}%`, background: color }} />
+        <div className="bar-fill" style={{ width: `${ratio * 100}%` }} />
       </div>
       <div className="bar-value">{display}</div>
-    </div>
-  );
-}
-
-export function StatTile({
-  label,
-  value,
-  foot,
-  valueColor,
-}: {
-  label: string;
-  value: ReactNode;
-  foot?: string;
-  valueColor?: string;
-}) {
-  return (
-    <div className="stat-tile">
-      <div className="label">{label}</div>
-      <div className="value" style={valueColor ? { color: valueColor } : undefined}>
-        {value}
-      </div>
-      {foot && <div className="foot">{foot}</div>}
     </div>
   );
 }
@@ -185,11 +130,27 @@ export function KeyValue({ label, value }: { label: string; value: ReactNode }) 
   );
 }
 
-export function MetaItem({ label, value }: { label: string; value: ReactNode }) {
+/** Onglets d'une page ; l'onglet ouvert vit dans l'URL. */
+export function Tabs({ tabs }: { tabs: { key: string; label: string; content: ReactNode }[] }) {
+  const [params] = useSearchParams();
+  const active = tabs.find((tab) => tab.key === params.get("onglet")) ?? tabs[0];
+  if (!active) return null;
   return (
-    <div className="meta-item">
-      <div className="meta-label">{label}</div>
-      <div className="meta-value">{value}</div>
-    </div>
+    <>
+      <nav className="tabs" aria-label="Rubriques">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.key}
+            to={{ search: `?onglet=${tab.key}` }}
+            replace
+            className="tab"
+            aria-current={tab === active ? "page" : undefined}
+          >
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
+      {active.content}
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, get } from "@/api/client";
-import type { Department, Organization, RoleSummary, RoleTemplate, Site, UserDetail, UserSummary } from "@/api/types";
+import type { Department, Organization, RoleSummary, Site, UserDetail, UserSummary } from "@/api/types";
 
 export const useSites = (enabled = true) =>
   useQuery({
@@ -32,14 +32,6 @@ export const useUsers = (enabled = true) =>
 
 export const useRoles = (enabled = true) =>
   useQuery({ queryKey: ["roles"], queryFn: () => get<RoleSummary[]>("/org/roles"), enabled });
-
-export const useRoleTemplates = (enabled = true) =>
-  useQuery({
-    queryKey: ["role-templates"],
-    queryFn: () => get<RoleTemplate[]>("/org/role-templates"),
-    enabled,
-    staleTime: 30 * 60 * 1000,
-  });
 
 export const usePermissionCatalog = (enabled = true) =>
   useQuery({
@@ -83,17 +75,6 @@ export const useCreateRole = () => {
   return useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
       const { data } = await api.post<RoleSummary>("/org/roles", payload);
-      return data;
-    },
-    onSuccess: () => invalidateAdmin(queryClient),
-  });
-};
-
-export const useUpdateRole = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, ...payload }: { id: number } & Record<string, unknown>) => {
-      const { data } = await api.patch<RoleSummary>(`/org/roles/${id}`, payload);
       return data;
     },
     onSuccess: () => invalidateAdmin(queryClient),

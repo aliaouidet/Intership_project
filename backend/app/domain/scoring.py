@@ -25,10 +25,10 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 
 CRITERION_LABELS: dict[str, str] = {
     "impact_business": "Impact métier",
-    "impact_financial": "Impact financier / P&L",
+    "impact_financial": "Impact financier",
     "feasibility": "Faisabilité technique",
     "alignment": "Alignement stratégique",
-    "readiness": "Readiness org.",
+    "readiness": "Maturité de l'organisation",
     "synergies": "Synergies",
 }
 

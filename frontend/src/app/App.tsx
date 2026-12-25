@@ -4,11 +4,12 @@
  */
 import { Suspense, lazy } from "react";
 import type { ComponentType } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { Loading } from "@/components/ui";
 import { RequireAuth, RequirePermission } from "@/features/auth/auth";
 import Login from "@/features/auth/Login";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Layout } from "./Layout";
 
 const Home = lazy(() => import("@/features/dashboard/Home"));
@@ -43,25 +44,29 @@ const SCREENS: { path: string; permissions: string[]; Screen: ComponentType }[] 
 ];
 
 function Screens() {
+  const { pathname } = useLocation();
   return (
     <Layout>
-      <Suspense fallback={<Loading />}>
-        <Routes>
-          <Route index element={<Home />} />
-          {SCREENS.map(({ path, permissions, Screen }) => (
-            <Route
-              key={path}
-              path={path}
-              element={
-                <RequirePermission anyOf={permissions}>
-                  <Screen />
-                </RequirePermission>
-              }
-            />
-          ))}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+      {/* La clé remet le filet à zéro dès qu'on change d'écran. */}
+      <ErrorBoundary key={pathname}>
+        <Suspense fallback={<Loading />}>
+          <Routes>
+            <Route index element={<Home />} />
+            {SCREENS.map(({ path, permissions, Screen }) => (
+              <Route
+                key={path}
+                path={path}
+                element={
+                  <RequirePermission anyOf={permissions}>
+                    <Screen />
+                  </RequirePermission>
+                }
+              />
+            ))}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }

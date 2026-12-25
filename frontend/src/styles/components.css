@@ -47,6 +47,12 @@
   padding: 0;
 }
 
+.btn-quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--accent-dark);
+}
+
 .icon-button {
   display: grid;
   place-items: center;
@@ -206,53 +212,8 @@ a.record:hover strong,
   font-variant-numeric: tabular-nums;
 }
 
-/* ------------------------------------------------------------ cartes, badges */
-.card {
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
-.card-dark {
-  border-color: var(--sidebar);
-  background: var(--sidebar);
-  color: #e8f0ec;
-}
-
-.card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-bottom: 14px;
-}
-
-.card-title {
-  font-size: var(--text-16);
-  font-weight: 600;
-}
-
-.card-sub {
-  color: var(--muted);
-}
-
-.card-link {
-  margin-left: auto;
-  color: var(--accent-dark);
-}
-
-.card > .btn,
-.card > .link {
-  margin-top: 14px;
-}
-
-.card > .link {
-  display: inline-block;
-}
-
-.badge,
-.chip-sm {
+/* ------------------------------------------------------------------ badges */
+.badge {
   display: inline-block;
   padding: 2px 8px;
   border-radius: var(--r-sm);
@@ -269,19 +230,9 @@ a.record:hover strong,
   color: var(--amber);
 }
 
-.badge-red {
-  background: var(--red-soft);
-  color: var(--red);
-}
-
 .badge-green {
   background: var(--accent-soft);
   color: var(--accent-dark);
-}
-
-.badge-teal {
-  background: var(--teal-soft);
-  color: var(--teal);
 }
 
 /* ------------------------------------------------------------------ états */
@@ -299,6 +250,12 @@ a.record:hover strong,
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ----------------------------------------------------------------- champs */
@@ -397,6 +354,15 @@ a.record:hover strong,
 .dialog-right {
   width: min(420px, 100vw);
   margin-left: auto;
+}
+
+.dialog-right.dialog-wide {
+  width: min(680px, 100vw);
+}
+
+.foot-note {
+  margin-right: auto;
+  align-self: center;
 }
 
 .dialog-left {

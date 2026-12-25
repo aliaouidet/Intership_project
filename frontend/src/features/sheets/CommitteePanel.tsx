@@ -8,7 +8,7 @@ import { DecisionButtons } from "@/components/DecisionDialog";
 import type { DecisionChoice } from "@/components/DecisionDialog";
 import { DecisionHistory } from "@/components/DecisionHistory";
 import { Dialog } from "@/components/Dialog";
-import { Card, ErrorState } from "@/components/ui";
+import { ErrorState } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
 import { formatDate } from "@/lib/format";
 import { useDecideSheet, useSheetDocument, useSubmitSheet } from "./queries";
@@ -79,7 +79,10 @@ export function CommitteePanel({ opportunityId, sheet }: { opportunityId: number
   const submittable = status === "brouillon" || status === "en_revision";
 
   const situation: Record<string, string> = {
-    brouillon: "Cette fiche n'a pas encore été présentée au comité.",
+    // Un projet lancé avant le circuit de décision n'a aucun passage enregistré.
+    brouillon: sheet.project.id
+      ? "Le projet est déjà lancé. Aucun passage de cette fiche en comité n'est enregistré ici."
+      : "Cette fiche n'a pas encore été présentée au comité.",
     en_revision: "Le comité demande une révision avant de se prononcer.",
     soumis: `La version ${version} attend la décision du comité${
       detail?.submitted_at ? ` depuis le ${formatDate(detail.submitted_at)}` : ""
@@ -89,7 +92,8 @@ export function CommitteePanel({ opportunityId, sheet }: { opportunityId: number
   };
 
   return (
-    <Card title="Décision du comité">
+    <section className="aside-block committee">
+      <h2>Décision du comité</h2>
       <p className="prose">{situation[status]}</p>
       {status === "soumis" && can("sheet.approve") && (
         <DecisionButtons choices={CHOICES} onDecide={decide.mutateAsync} />
@@ -109,6 +113,6 @@ export function CommitteePanel({ opportunityId, sheet }: { opportunityId: number
         subject={(item) => (item.version_number ? `version ${item.version_number}` : null)}
       />
       {submitting && <SubmitDialog opportunityId={opportunityId} onClose={() => setSubmitting(false)} />}
-    </Card>
+    </section>
   );
 }

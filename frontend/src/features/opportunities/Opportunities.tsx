@@ -1,246 +1,121 @@
-/** Ecran 3a - Liste des opportunites et detection de doublons. */
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+/** Besoins déposés par les départements, du plus récent au plus ancien. */
+import { Link } from "react-router-dom";
 
-import { useDeleteOpportunity, useDuplicates, useOpportunities, useReference } from "@/features/opportunities/queries";
-import { useDepartments } from "@/features/admin/queries";
-import { errorMessage } from "@/api/client";
-import { IconAlert, IconFilter, IconPencil, IconPlus, IconTrash } from "@/components/Icons";
+import type { Opportunity } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
-import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+import { DataTable } from "@/components/DataTable";
+import type { Column } from "@/components/DataTable";
+import { Filters, distinct, matches } from "@/components/Filters";
+import { IconPlus } from "@/components/Icons";
+import { ErrorState, Loading, Status } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
-import {
-  PHASE_LABELS,
-  STATUS_LABELS,
-  STATUS_TONES,
-  formatEuro,
-} from "@/lib/format";
+import { PHASE_LABELS, formatEuro, plural } from "@/lib/format";
+import { useUrlState } from "@/lib/useUrlState";
+import { useDuplicates, useOpportunities, useReference } from "./queries";
+
+const COLUMNS: Column<Opportunity>[] = [
+  { key: "titre", label: "Opportunité", sort: (row) => row.title,
+    render: (row) => (
+      <>
+        <strong>{row.title}</strong>
+        <span>{row.department_name ?? "Sans département"}</span>
+      </>
+    ) },
+  { key: "code", label: "Code", first: "desc", sort: (row) => row.code,
+    render: (row) => <span className="nowrap">{row.code}</span> },
+  { key: "type", label: "Solution recommandée", wide: true, sort: (row) => row.recommendation?.ai_type_label,
+    render: (row) => row.recommendation?.ai_type_label ?? "Non qualifiée" },
+  { key: "phase", label: "Phase", render: (row) => PHASE_LABELS[row.phase] ?? row.phase },
+  { key: "benefice", label: "Bénéfice annuel", numeric: true, first: "desc",
+    sort: (row) => row.expected_benefit_eur, render: (row) => formatEuro(row.expected_benefit_eur) },
+  { key: "score", label: "Score", numeric: true, first: "desc", sort: (row) => row.priority_score,
+    render: (row) => <strong>{Math.round(row.priority_score)}</strong> },
+  { key: "statut", label: "Statut", sort: (row) => row.status, render: (row) => <Status code={row.status} /> },
+];
+
+/** Rapprochements proposés par le croisement interservices. */
+function Duplicates() {
+  const { can } = useAuth();
+  const { data } = useDuplicates(0.3, can("architecture.read"));
+  const pairs = data?.filter((pair) => pair.verdict === "doublon_probable") ?? [];
+  if (!pairs.length) return null;
+  return (
+    <details className="notice-box">
+      <summary>{plural(pairs.length, "doublon probable", "doublons probables")} à rapprocher</summary>
+      <ul>
+        {pairs.map((pair) => (
+          <li key={`${pair.source_id}-${pair.target_id}`}>
+            <Link className="link" to={`/fiches/${pair.source_id}`}>
+              {pair.source_title}
+            </Link>{" "}
+            et{" "}
+            <Link className="link" to={`/fiches/${pair.target_id}`}>
+              {pair.target_title}
+            </Link>
+            {pair.shared_terms.length > 0 && (
+              <span className="muted">. Termes communs : {pair.shared_terms.slice(0, 4).join(", ")}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 export default function Opportunities() {
-  const navigate = useNavigate();
   const { can, isOrganizationWide, user } = useAuth();
-  const [departmentId, setDepartmentId] = useState<string>("");
-  const [search, setSearch] = useState("");
-  const [toDelete, setToDelete] = useState<{ id: number; code: string; title: string } | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const removeOpportunity = useDeleteOpportunity();
+  const { read } = useUrlState();
+  const { data, isLoading, error } = useOpportunities();
+  const { data: reference } = useReference();
 
-  const filters = useMemo(
-    () => ({
-      ...(departmentId ? { department_id: Number(departmentId) } : {}),
-      ...(search.trim() ? { search: search.trim() } : {}),
-    }),
-    [departmentId, search],
+  const rows = (data ?? []).filter(
+    (row) =>
+      matches(read("q"), row.title, row.code, row.summary) &&
+      (!read("departement") || row.department_name === read("departement")) &&
+      (!read("statut") || row.status === read("statut")),
   );
-
-  const { data, isLoading, error } = useOpportunities(filters);
-  const { data: departments } = useDepartments(can("department.read"));
-  const { data: duplicates } = useDuplicates(0.3, can("architecture.read"));
-  useReference();
-
-  const flagged = duplicates?.filter((d) => d.verdict === "doublon_probable") ?? [];
+  const departments = distinct((data ?? []).map((row) => row.department_name));
+  const scope = isOrganizationWide ? null : user?.departments.map((item) => item.name).join(", ");
 
   return (
     <>
       <PageHeader
         title="Opportunités"
-        subtitle="Recueil des besoins métier et qualification de la solution"
+        subtitle={data && [plural(rows.length, "besoin recensé", "besoins recensés"), scope].filter(Boolean).join(", ")}
         actions={
-          can("opportunity.create") ? (
+          can("opportunity.create") && (
             <Link className="btn btn-primary" to="/opportunites/nouvelle">
               <IconPlus size={17} />
               Nouvelle opportunité
             </Link>
-          ) : undefined
+          )
         }
       />
       <Page>
-        <div className="stack">
-          {!isOrganizationWide && (
-            <div className="readonly-banner">
-              <IconFilter size={16} />
-              Vous consultez le périmètre{" "}
-              <b>{user?.departments.map((d) => d.name).join(", ") || "qui vous est rattaché"}</b>.
-              Les opportunités des autres départements ne sont pas listées ici.
-            </div>
-          )}
-          {flagged.length > 0 && (
-            <div className="alert alert-amber">
-              <IconAlert size={19} style={{ flex: "0 0 19px", marginTop: 1 }} />
-              <div>
-                <b>
-                  {flagged.length} doublon{flagged.length > 1 ? "s" : ""} probable
-                  {flagged.length > 1 ? "s" : ""}
-                </b>{" "}
-                détecté{flagged.length > 1 ? "s" : ""} par le croisement interservices :{" "}
-                {flagged
-                  .slice(0, 3)
-                  .map((d) => `${d.source_code} × ${d.target_code}`)
-                  .join(", ")}
-                . Termes partagés : {flagged[0].shared_terms.slice(0, 4).join(", ")}.
-              </div>
-            </div>
-          )}
-
-          <Card title="Portefeuille d'opportunités" subtitle={`${data?.length ?? 0} besoins recensés`}>
-            <div className="filters">
-              <div className="field">
-                <label htmlFor="opp-dept">Département</label>
-                <select
-                  id="opp-dept"
-                  className="select"
-                  value={departmentId}
-                  onChange={(event) => setDepartmentId(event.target.value)}
-                >
-                  <option value="">Tous les départements</option>
-                  {departments?.map((department) => (
-                    <option key={department.id} value={department.id}>
-                      {department.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field" style={{ flex: 1, minWidth: 240 }}>
-                <label htmlFor="opp-search">Recherche</label>
-                <input
-                  id="opp-search"
-                  className="input"
-                  placeholder="Titre ou code de l'opportunité"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </div>
-            </div>
-
-            {isLoading && <Loading />}
-            {error && <ErrorState error={error} />}
-            {data && data.length === 0 && (
-              <div className="state">Aucune opportunité ne correspond à ces filtres.</div>
-            )}
-
-            {data && data.length > 0 && (
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Opportunité</th>
-                      <th>Département</th>
-                      <th>Type IA</th>
-                      <th>Phase</th>
-                      <th>Bénéfice attendu</th>
-                      <th>Score</th>
-                      <th>Statut</th>
-                      {(can("opportunity.update") || can("opportunity.create")) && (
-                        <th style={{ textAlign: "right" }}>Actions</th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((opportunity) => (
-                      <tr
-                        key={opportunity.id}
-                        className="clickable"
-                        onClick={() => navigate(`/fiches/${opportunity.id}`)}
-                      >
-                        <td className="muted">{opportunity.code}</td>
-                        <td style={{ fontWeight: 500 }}>{opportunity.title}</td>
-                        <td className="muted">{opportunity.department_name ?? "-"}</td>
-                        <td className="muted">{opportunity.recommendation?.ai_type_label ?? "Non qualifié"}</td>
-                        <td className="muted">
-                          {PHASE_LABELS[opportunity.phase] ?? opportunity.phase}
-                        </td>
-                        <td className="muted">{formatEuro(opportunity.expected_benefit_eur)}</td>
-                        <td className="num">{Math.round(opportunity.priority_score)}</td>
-                        <td>
-                          <Badge tone={STATUS_TONES[opportunity.status] ?? "badge-grey"}>
-                            {STATUS_LABELS[opportunity.status] ?? opportunity.status}
-                          </Badge>
-                        </td>
-                        {(can("opportunity.update") || can("opportunity.create")) && (
-                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                            {can("opportunity.update") && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn-inline"
-                                  title="Modifier"
-                                  aria-label={`Modifier ${opportunity.title}`}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    navigate(`/opportunites/${opportunity.id}/modifier`);
-                                  }}
-                                >
-                                  <IconPencil size={16} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-inline danger"
-                                  title="Supprimer"
-                                  aria-label={`Supprimer ${opportunity.title}`}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    setToDelete({
-                                      id: opportunity.id,
-                                      code: opportunity.code,
-                                      title: opportunity.title,
-                                    });
-                                  }}
-                                >
-                                  <IconTrash size={16} />
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </div>
+        <Duplicates />
+        <Filters
+          search="Titre, code ou résumé"
+          selects={[
+            ...(departments.length > 1
+              ? [{ key: "departement", label: "Département", all: "Tous", choices: departments }]
+              : []),
+            { key: "statut", label: "Statut", all: "Tous",
+              choices: (reference?.statuses ?? []).map((item) => ({ value: item.code, label: item.label })) },
+          ]}
+        />
+        {isLoading && <Loading />}
+        {error && <ErrorState error={error} />}
+        {data && (
+          <DataTable
+            label="Opportunités"
+            columns={COLUMNS}
+            rows={rows}
+            defaultSort="code"
+            href={(row) => `/fiches/${row.id}`}
+            empty={data.length ? "Aucune opportunité ne correspond à ces filtres." : "Aucune opportunité déposée pour l'instant."}
+          />
+        )}
       </Page>
-
-      {toDelete && (
-        <>
-          <div className="drawer-backdrop" onClick={() => setToDelete(null)} />
-          <div className="confirm-dialog" role="alertdialog" aria-label="Confirmer la suppression">
-            <div className="card-title">Supprimer cette opportunité ?</div>
-            <p style={{ lineHeight: 1.7 }}>
-              <b>{toDelete.title}</b> ({toDelete.code}) sera supprimée, avec sa recommandation,
-              ses KPI, ses coûts et ses bénéfices. Cette action est définitive.
-            </p>
-            <p className="muted" style={{ fontSize: 13 }}>
-              La suppression est tracée dans le journal d'audit.
-            </p>
-            {actionError && <ErrorState error={new Error(actionError)} />}
-            <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
-              <button type="button" className="btn" onClick={() => setToDelete(null)}>
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={removeOpportunity.isPending}
-                onClick={async () => {
-                  setActionError(null);
-                  try {
-                    await removeOpportunity.mutateAsync(toDelete.id);
-                    setToDelete(null);
-                  } catch (e) {
-                    setActionError(errorMessage(e));
-                  }
-                }}
-              >
-                <IconTrash size={16} />
-                {removeOpportunity.isPending ? "Suppression..." : "Supprimer définitivement"}
-              </button>
-            </div>
-          </div>
-        </>
-      )}
     </>
   );
 }

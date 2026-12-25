@@ -1,182 +1,108 @@
-/** Ecran 6 - Valeur & ROI : KPI avant/apres, ROI, payback, impact P&L. */
-import { useNavigate } from "react-router-dom";
-
-import { useValueDashboard } from "@/features/value/queries";
-import type { KpiProgress } from "@/api/types";
+/** Valeur du portefeuille : ce qu'il coûte, ce qu'il rapporte, ce qui est déjà mesuré. */
+import type { ValueDashboard } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
-import { BarRow, Card, ErrorState, Loading, StatTile } from "@/components/ui";
-import { formatDecimal, formatEuro, formatPercent } from "@/lib/format";
+import { DataTable } from "@/components/DataTable";
+import type { Column } from "@/components/DataTable";
+import { KpiList } from "@/components/KpiList";
+import { BarRow, EmptyState, ErrorState, Figure, Loading, Section } from "@/components/ui";
+import { formatDecimal, formatEuro, formatPercent, plural } from "@/lib/format";
+import { useValueDashboard } from "./queries";
 
-function KpiBeforeAfter({ kpi }: { kpi: KpiProgress }) {
-  const baseline = kpi.baseline_value ?? 0;
-  const target = kpi.target_value ?? 0;
-  const current = kpi.current_value ?? baseline;
-  const progress = kpi.progress_percent ?? 0;
+type Row = ValueDashboard["roi_ranking"][number];
 
-  return (
-    <div className="stat-tile">
-      <div className="label">{kpi.name}</div>
-      <div className="value" style={{ fontSize: 22 }}>
-        <span style={{ color: "var(--muted)" }}>
-          {formatDecimal(baseline)}
-          {kpi.unit === "%" ? " %" : ""}
-        </span>
-        <span style={{ color: "var(--muted)", margin: "0 8px", fontWeight: 400 }}>→</span>
-        <span style={{ color: "var(--accent)" }}>
-          {formatDecimal(current)}
-          {kpi.unit === "%" ? " %" : ""}
-        </span>
-        <span style={{ color: "var(--muted)", margin: "0 8px", fontWeight: 400, fontSize: 16 }}>
-          cible {formatDecimal(target)}
-          {kpi.unit === "%" ? " %" : ""}
-        </span>
-      </div>
-      <div className="bar-track" style={{ marginTop: 6 }}>
-        <div
-          className="bar-fill"
-          style={{
-            width: `${Math.max(0, Math.min(100, progress))}%`,
-            background: progress >= 70 ? "var(--accent)" : progress >= 35 ? "#4FA383" : "var(--amber)",
-          }}
-        />
-      </div>
-      <div className="foot" style={{ marginTop: 8 }}>
-        {Math.round(progress)} % de l'écart baseline → cible déjà capté
-      </div>
-    </div>
-  );
-}
+const COLUMNS: Column<Row>[] = [
+  { key: "projet", label: "Projet", sort: (row) => row.title,
+    render: (row) => (
+      <>
+        <strong>{row.title}</strong>
+        <span>{row.department_name ?? "Sans département"}</span>
+      </>
+    ) },
+  { key: "cout", label: "Coût sur 3 ans", numeric: true, first: "desc", sort: (row) => row.tco_eur,
+    render: (row) => formatEuro(row.tco_eur) },
+  { key: "gains", label: "Gains annuels", numeric: true, first: "desc", sort: (row) => row.annual_benefit_eur,
+    render: (row) => formatEuro(row.annual_benefit_eur) },
+  { key: "recuperation", label: "Récupéré en", numeric: true, sort: (row) => row.payback_months,
+    render: (row) => (row.payback_months ? `${formatDecimal(row.payback_months)} mois` : "Non atteint") },
+  { key: "roi", label: "ROI", numeric: true, first: "desc", sort: (row) => row.roi_percent,
+    render: (row) => (
+      <strong className={row.roi_percent < 0 ? "alert-text" : undefined}>{formatPercent(row.roi_percent)}</strong>
+    ) },
+];
 
 export default function Value() {
   const { data, isLoading, error } = useValueDashboard();
-  const navigate = useNavigate();
+  const largest = Math.max(...(data?.by_department.map((row) => row.annual_benefit_eur) ?? []), 0);
+  const { portfolio } = data ?? {};
 
   return (
     <>
       <PageHeader
-        title="Valeur & ROI"
-        subtitle="Business cases consolidés sur un horizon de 3 ans"
+        title="Valeur et ROI"
+        subtitle={portfolio && `${plural(portfolio.projects, "projet chiffré", "projets chiffrés")}, sur 3 ans`}
       />
       <Page>
-        {isLoading && <Loading label="Consolidation des business cases..." />}
+        {isLoading && <Loading />}
         {error && <ErrorState error={error} />}
-
-        {data && (
-          <div className="stack">
-            <div className="grid grid-kpi">
-              <StatTile
-                label="Investissement total (TCO 3 ans)"
-                value={formatEuro(data.portfolio.tco_eur)}
-                foot={`${data.portfolio.projects} business cases chiffrés`}
-              />
-              <StatTile
+        {data && portfolio && (
+          <>
+            <dl className="summary summary-lead">
+              <Figure
                 label="Gains annuels attendus"
-                value={formatEuro(data.portfolio.annual_benefit_eur)}
-                foot={`Soit ${formatEuro(data.portfolio.cumulated_benefit_eur)} cumulés sur 3 ans`}
-                valueColor="var(--accent)"
+                value={formatEuro(portfolio.annual_benefit_eur)}
+                note={`${formatEuro(portfolio.cumulated_benefit_eur)} cumulés sur 3 ans`}
               />
-              <StatTile
-                label="ROI portefeuille"
-                value={formatPercent(data.portfolio.roi_percent)}
-                foot={`Valeur nette ${formatEuro(data.portfolio.net_value_eur)}`}
-                valueColor="var(--accent)"
+              <Figure label="Coût total sur 3 ans" value={formatEuro(portfolio.tco_eur)} />
+              <Figure
+                label="Retour sur investissement"
+                value={formatPercent(portfolio.roi_percent)}
+                note={`${formatEuro(portfolio.net_value_eur)} de valeur nette`}
               />
-              <StatTile
-                label="Payback moyen"
+              <Figure
+                label="Investissement récupéré en"
                 value={
-                  data.portfolio.average_payback_months
-                    ? `${formatDecimal(data.portfolio.average_payback_months)} mois`
-                    : "—"
+                  portfolio.average_payback_months
+                    ? `${formatDecimal(portfolio.average_payback_months)} mois`
+                    : "Non atteint"
                 }
-                foot="Récupération de l'investissement initial"
+                note={portfolio.average_payback_months ? "en moyenne" : undefined}
               />
-            </div>
+            </dl>
 
-            <div className="grid grid-2-even">
-              <Card
-                title="Gains annuels par département"
-                subtitle="Répartition de la valeur attendue"
-              >
-                {data.by_department.map((row) => (
-                  <BarRow
-                    key={row.department}
-                    label={row.department}
-                    value={row.annual_benefit_eur}
-                    max={data.by_department[0].annual_benefit_eur}
-                    display={formatEuro(row.annual_benefit_eur)}
-                  />
-                ))}
-              </Card>
-
-              <Card title="Classement ROI par projet" subtitle="Horizon 3 ans, huit premiers">
-                {data.roi_ranking.slice(0, 8).map((row) => (
-                  <BarRow
-                    key={row.id}
-                    label={row.title}
-                    value={row.roi_percent}
-                    max={data.roi_ranking[0].roi_percent}
-                    display={formatPercent(row.roi_percent)}
-                  />
-                ))}
-              </Card>
-            </div>
-
-            <Card
-              title="KPI suivis — avant / après"
-              subtitle="Valeur mesurée par rapport à la baseline et à la cible"
-            >
-              {data.kpis.length === 0 ? (
-                <div className="state">Aucun KPI avec baseline renseignée.</div>
-              ) : (
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-                    gap: 14,
-                  }}
-                >
-                  {data.kpis.map((kpi) => (
-                    <KpiBeforeAfter key={kpi.id} kpi={kpi} />
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            <Card title="Détail par projet" subtitle="TCO, gains annuels, ROI et payback">
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th>Projet</th>
-                      <th>Département</th>
-                      <th>TCO 3 ans</th>
-                      <th>Gains annuels</th>
-                      <th>ROI</th>
-                      <th>Payback</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.roi_ranking.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="clickable"
-                        onClick={() => navigate(`/fiches/${row.id}`)}
-                      >
-                        <td style={{ fontWeight: 500 }}>{row.title}</td>
-                        <td className="muted">{row.department_name ?? "-"}</td>
-                        <td className="muted">{formatEuro(row.tco_eur)}</td>
-                        <td className="muted">{formatEuro(row.annual_benefit_eur)}</td>
-                        <td className="num">{formatPercent(row.roi_percent, 1)}</td>
-                        <td className="muted">
-                          {row.payback_months ? `${formatDecimal(row.payback_months)} mois` : "—"}
-                        </td>
-                      </tr>
+            <div className="split split-even">
+              <Section title="Gains annuels par département">
+                {data.by_department.length === 0 ? (
+                  <EmptyState label="Aucun gain chiffré." />
+                ) : (
+                  <div className="bars">
+                    {data.by_department.map((row) => (
+                      <BarRow
+                        key={row.department}
+                        label={row.department}
+                        value={row.annual_benefit_eur}
+                        max={largest}
+                        display={formatEuro(row.annual_benefit_eur)}
+                      />
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </div>
+                  </div>
+                )}
+              </Section>
+              <Section title="Indicateurs mesurés" note="Part du chemin entre le départ et la cible">
+                <KpiList kpis={data.kpis} />
+              </Section>
+            </div>
+
+            <Section title="Projet par projet">
+              <DataTable
+                label="Coût, gains et retour de chaque projet"
+                columns={COLUMNS}
+                rows={data.roi_ranking}
+                defaultSort="roi"
+                href={(row) => `/fiches/${row.id}`}
+                empty="Aucun projet chiffré pour l'instant."
+              />
+            </Section>
+          </>
         )}
       </Page>
     </>

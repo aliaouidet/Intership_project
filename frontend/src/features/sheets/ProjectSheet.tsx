@@ -1,384 +1,273 @@
-/** Ecran 5 - Fiche projet : contexte AS-IS, solution, KPI, business case, risques, decision. */
-import { Link, useNavigate, useParams } from "react-router-dom";
+/** Fiche projet : le dossier tel que le comité l'examine, du besoin au chiffrage. */
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
 
 import { api } from "@/api/client";
-import { useProjectSheet } from "@/features/sheets/queries";
-import { CommitteePanel } from "./CommitteePanel";
-import { useOpportunity } from "@/features/opportunities/queries";
-import type { KpiProgress, SheetRisk } from "@/api/types";
-import {
-  IconAlert,
-  IconArrowLeft,
-  IconBulb,
-  IconCheck,
-  IconClock,
-  IconDownload,
-  IconPencil,
-  IconTrend,
-} from "@/components/Icons";
+import type { ProjectSheet as Sheet } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
-import { Badge, Card, ErrorState, KeyValue, Loading, MetaItem, Status } from "@/components/ui";
+import { KpiList } from "@/components/KpiList";
+import { BarRow, EmptyState, ErrorState, KeyValue, Loading, Section, Status } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
-import {
-  PHASE_LABELS,
-  SEVERITY_LABELS,
-  formatDecimal,
-  formatEuro,
-  formatPercent,
-  severityTone,
-} from "@/lib/format";
+import { useOpportunity } from "@/features/opportunities/queries";
+import { PHASE_LABELS, formatDecimal, formatEuro, formatPercent, severityLabel } from "@/lib/format";
+import { CommitteePanel } from "./CommitteePanel";
+import { useProjectSheet } from "./queries";
 
-function SectionIcon({ children, tone }: { children: React.ReactNode; tone: string }) {
+function Need({ sheet }: { sheet: Sheet }) {
+  const { context, pain_points, desired_outcome } = sheet.as_is;
   return (
-    <span
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: 9,
-        display: "grid",
-        placeItems: "center",
-        background: tone,
-        flex: "0 0 32px",
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
-function KpiTile({ kpi }: { kpi: KpiProgress }) {
-  const improving =
-    kpi.baseline_value !== null &&
-    kpi.baseline_value !== undefined &&
-    kpi.target_value !== null &&
-    kpi.target_value !== undefined;
-  // Le delta n'est affiche que si le libelle de cible ne l'exprime pas deja.
-  const targetLabel = kpi.target_label ?? "cible";
-  const labelCarriesDelta = /[+\-−]\s*\d/.test(targetLabel);
-  const delta =
-    improving && kpi.baseline_value && !labelCarriesDelta
-      ? ((kpi.target_value as number) - (kpi.baseline_value as number)) / (kpi.baseline_value as number)
-      : null;
-
-  return (
-    <div className="stat-tile">
-      <div className="label">{kpi.name}</div>
-      <div className="value">
-        <span style={{ color: "var(--red)" }}>
-          {formatDecimal(kpi.baseline_value ?? 0)}
-          {kpi.unit === "%" ? "%" : ""}
-        </span>
-        <span style={{ color: "var(--muted)", margin: "0 8px", fontWeight: 400 }}>→</span>
-        <span style={{ color: "var(--accent)" }}>
-          {formatDecimal(kpi.target_value ?? 0)}
-          {kpi.unit === "%" ? "%" : ""}
-        </span>
-      </div>
-      <div className="foot">
-        {kpi.baseline_label ?? "baseline"} → {targetLabel}
-        {delta !== null && (
-          <>
-            {" · "}
-            {delta < 0 ? "−" : "+"}
-            {Math.abs(Math.round(delta * 100))} %
-          </>
+    <Section title="Le besoin">
+      <div className="prose stack-text">
+        <p>{context ?? "Le fonctionnement actuel n'est pas décrit."}</p>
+        {pain_points && (
+          <p>
+            <strong>Ce qui coince. </strong>
+            {pain_points}
+          </p>
+        )}
+        {desired_outcome && (
+          <p>
+            <strong>Résultat attendu. </strong>
+            {desired_outcome}
+          </p>
         )}
       </div>
-    </div>
+    </Section>
   );
 }
 
-function RiskRow({ risk }: { risk: SheetRisk }) {
+function Solution({ recommendation }: { recommendation: Sheet["recommendation"] }) {
+  const reasons = recommendation.fired_rules.filter((rule) => rule.satisfied);
+  const missing = recommendation.fired_rules.filter((rule) => !rule.satisfied);
   return (
-    <div className="list-row" title={risk.mitigations.join(" · ")}>
-      <span>{risk.title}</span>
-      <Badge tone={severityTone(risk.score)}>{SEVERITY_LABELS[risk.severity] ?? risk.severity}</Badge>
-    </div>
+    <Section title={`Solution recommandée : ${recommendation.ai_type_label ?? "à qualifier"}`}>
+      <div className="prose stack-text">
+        {recommendation.solution_pattern && <p>{recommendation.solution_pattern}</p>}
+        {reasons.length > 0 && (
+          <>
+            <h3>Pourquoi celle-ci</h3>
+            <ul className="bullets">
+              {reasons.map((rule) => (
+                <li key={rule.code}>{rule.label}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {missing.length > 0 && (
+          <>
+            <h3>À sécuriser</h3>
+            <ul className="bullets">
+              {missing.map((rule) => (
+                <li key={rule.code} className={rule.blocking ? "alert-text" : undefined}>
+                  {rule.label}
+                  {rule.blocking && " (bloquant)"}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {recommendation.guardrails.length > 0 && (
+          <>
+            <h3>Garde-fous à mettre en place</h3>
+            <ul className="bullets">
+              {recommendation.guardrails.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {recommendation.alternatives.length > 0 && (
+          <p className="muted">
+            Écarté : {recommendation.alternatives.map((item) => `${item.label} (${item.reason})`).join(", ")}
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function Risks({ risks }: { risks: Sheet["risks"] }) {
+  return (
+    <Section title="Risques et conformité" note={risks.length > 0 && "Probabilité × impact, sur 25"}>
+      {risks.length === 0 ? (
+        <EmptyState label="Aucun risque déclaré." />
+      ) : (
+        <ul className="records">
+          {risks.map((risk) => (
+            <li key={risk.title} className="record">
+              <span className="record-main">
+                <strong>{risk.title}</strong>
+                <span>{risk.mitigations.join(" ; ") || "Aucune action de réduction prévue"}</span>
+              </span>
+              <span className={risk.score >= 16 ? "alert-text" : undefined}>
+                {severityLabel(risk.severity)} ({risk.score})
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function Priority({ priority }: { priority: Sheet["priority"] }) {
+  const { can } = useAuth();
+  return (
+    <section className="aside-block">
+      <h2>Score de priorité</h2>
+      {priority.contributions.every((item) => item.value === 0) ? (
+        <p className="muted">Pas encore évalué : les six critères sont notés lors de l'instruction.</p>
+      ) : (
+        <>
+          <p className="score-lead">
+            <strong>{Math.round(priority.priority_score)}</strong> sur 100
+          </p>
+          <p className="muted">
+            {priority.rank ? `Rang ${priority.rank} sur ${priority.portfolio_size}` : "Pas encore classé"}
+            {priority.wave && `, vague ${priority.wave}`}
+          </p>
+          <div className="score-detail">
+            {priority.contributions.map((item) => (
+              <BarRow
+                key={item.criterion}
+                label={item.label}
+                value={item.value}
+                max={100}
+                display={String(Math.round(item.value))}
+              />
+            ))}
+          </div>
+          {priority.risk_penalty > 0 && (
+            <KeyValue label="Pénalité de risque" value={`− ${formatDecimal(priority.risk_penalty)}`} />
+          )}
+        </>
+      )}
+      <details className="disclosure">
+        <summary>Comment le score est calculé</summary>
+        <p className="muted">{priority.formula}</p>
+        {can("portfolio.prioritize") && (
+          <Link className="link" to="/portefeuille">
+            Régler les critères dans le portefeuille
+          </Link>
+        )}
+      </details>
+    </section>
+  );
+}
+
+function BusinessCase({ data }: { data: NonNullable<Sheet["business_case"]> }) {
+  return (
+    <section className="aside-block">
+      <h2>Chiffrage</h2>
+      {data.tco_eur === 0 && data.annual_benefit_eur === 0 ? (
+        <p className="muted">Ni coût ni gain saisi pour l'instant.</p>
+      ) : (
+        <>
+          <KeyValue label={`Coût total sur ${data.horizon_years} ans`} value={formatEuro(data.tco_eur)} />
+          <KeyValue label="Gains annuels" value={formatEuro(data.annual_benefit_eur)} />
+          <KeyValue label="Retour sur investissement" value={formatPercent(data.roi_percent)} />
+          <KeyValue
+            label="Investissement récupéré en"
+            value={data.payback_months ? `${formatDecimal(data.payback_months)} mois` : "Non atteint"}
+          />
+        </>
+      )}
+    </section>
   );
 }
 
 export default function ProjectSheet() {
   const { can } = useAuth();
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const opportunityId = id ? Number(id) : undefined;
-  const { data: sheet, isLoading, error } = useProjectSheet(opportunityId);
-  const { data: opportunity } = useOpportunity(opportunityId);
+  const id = Number(useParams().id);
+  const { data: sheet, isLoading, error } = useProjectSheet(id);
+  const { data: opportunity } = useOpportunity(id);
+  const [printError, setPrintError] = useState<unknown>(null);
 
-  // L'export passe par le client authentifie, puis s'ouvre depuis un blob : le jeton ne
-  // transite jamais par l'URL. La page obtenue est imprimable en PDF depuis le navigateur.
-  async function exportSheet() {
-    if (!opportunityId) return;
-    const response = await api.get(`/sheets/opportunity/${opportunityId}/export`, {
-      params: { format: "html" },
-      responseType: "blob",
-    });
-    const url = URL.createObjectURL(new Blob([response.data], { type: "text/html" }));
-    window.open(url, "_blank", "noopener");
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  // La fenêtre s'ouvre pendant le clic : ouverte après la réponse, elle serait bloquée.
+  async function print() {
+    setPrintError(null);
+    const page = window.open("", "_blank");
+    try {
+      const { data } = await api.get(`/sheets/opportunity/${id}/export`, {
+        params: { format: "html" },
+        responseType: "blob",
+      });
+      const url = URL.createObjectURL(new Blob([data], { type: "text/html" }));
+      if (page) {
+        page.opener = null;
+        page.location.href = url;
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (failure) {
+      page?.close();
+      setPrintError(failure);
+    }
   }
+
+  const people = sheet && [
+    ["Département", opportunity?.department_name],
+    ["Sponsor", sheet.identity.sponsor],
+    ["Responsable métier", sheet.identity.business_owner],
+    ["Responsable technique", sheet.identity.technical_owner],
+  ];
 
   return (
     <>
       <PageHeader
-        leading={
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={() => navigate(-1)}
-            aria-label="Retour"
-          >
-            <IconArrowLeft size={18} />
-          </button>
-        }
         title={sheet?.title ?? "Fiche projet"}
-        subtitle={sheet?.code}
+        subtitle={
+          sheet && (
+            <>
+              {sheet.code}, {PHASE_LABELS[sheet.identity.phase]?.toLowerCase() ?? sheet.identity.phase},{" "}
+              <Status code={sheet.identity.status} />
+            </>
+          )
+        }
         actions={
-          <>
-            {can("opportunity.update") && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => navigate(`/opportunites/${opportunityId}/modifier`)}
-                disabled={!opportunityId}
-              >
-                <IconPencil size={17} />
-                Modifier
+          sheet && (
+            <>
+              {can("opportunity.update") && (
+                <Link className="btn" to={`/opportunites/${id}/modifier`}>
+                  Modifier
+                </Link>
+              )}
+              <button type="button" className="btn" onClick={print}>
+                Version imprimable
               </button>
-            )}
-            <button type="button" className="btn" onClick={exportSheet} disabled={!sheet}>
-              <IconDownload size={17} />
-              Version imprimable
-            </button>
-          </>
+            </>
+          )
         }
       />
       <Page>
-        {isLoading && <Loading label="Assemblage de la fiche projet..." />}
+        {isLoading && <Loading />}
         {error && <ErrorState error={error} />}
-
+        {printError != null && <ErrorState error={printError} />}
         {sheet && (
-          <div className="stack">
-            <Card>
-              <div className="meta-strip">
-                <MetaItem label="Département" value={opportunity?.department_name ?? "—"} />
-                <MetaItem label="Sponsor" value={sheet.identity.sponsor ?? "—"} />
-                <MetaItem label="Owner métier" value={sheet.identity.business_owner ?? "—"} />
-                <MetaItem label="Owner technique" value={sheet.identity.technical_owner ?? "—"} />
-                <MetaItem
-                  label="Statut"
-                  value={
-                    <>
-                      {PHASE_LABELS[sheet.identity.phase] ?? sheet.identity.phase},{" "}
-                      <Status code={sheet.identity.status} />
-                    </>
-                  }
-                />
-              </div>
-            </Card>
-
-            <div className="grid grid-sheet">
-              {/* -------------------------------------------------- colonne principale */}
-              <div className="stack">
-                <Card>
-                  <header className="card-head">
-                    <SectionIcon tone="#F0F4F2">
-                      <IconClock size={17} />
-                    </SectionIcon>
-                    <div className="card-title">Contexte AS-IS</div>
-                  </header>
-                  <p style={{ margin: 0, lineHeight: 1.7 }}>{sheet.as_is.context ?? "Non renseigné."}</p>
-                  {sheet.as_is.pain_points && (
-                    <p style={{ marginBottom: 0, color: "var(--muted)" }}>
-                      <b style={{ color: "var(--text)" }}>Points de douleur : </b>
-                      {sheet.as_is.pain_points}
-                    </p>
-                  )}
-                </Card>
-
-                <Card>
-                  <header className="card-head">
-                    <SectionIcon tone="#F0F4F2">
-                      <IconBulb size={17} />
-                    </SectionIcon>
-                    <div className="card-title">Solution recommandée</div>
-                    <span style={{ marginLeft: "auto" }}>
-                      <Badge tone="badge-green">
-                        {sheet.recommendation.ai_type_label ?? "Non qualifié"}
-                      </Badge>
-                    </span>
-                  </header>
-                  <p style={{ marginTop: 0, lineHeight: 1.7 }}>
-                    {sheet.recommendation.solution_pattern}
-                  </p>
-                  <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>
-                    {sheet.recommendation.rationale}
-                  </p>
-
-                  <div className="row" style={{ marginTop: 6 }}>
-                    {sheet.recommendation.fired_rules
-                      .filter((rule) => rule.satisfied)
-                      .slice(0, 3)
-                      .map((rule) => (
-                        <span className="chip" key={rule.code}>
-                          {rule.label} ✓
-                        </span>
-                      ))}
-                    {sheet.recommendation.alternatives.slice(0, 1).map((alternative) => (
-                      <span className="chip" key={alternative.ai_type}>
-                        Alt. écartée : {alternative.label}
-                      </span>
-                    ))}
-                  </div>
-
-                  {sheet.recommendation.guardrails.length > 0 && (
-                    <div className="alert alert-green" style={{ marginTop: 18 }}>
-                      <IconCheck size={18} style={{ flex: "0 0 18px", marginTop: 2 }} />
-                      <div>
-                        <b>Garde-fous à mettre en place :</b>{" "}
-                        {sheet.recommendation.guardrails.join(" · ")}
-                      </div>
-                    </div>
-                  )}
-                </Card>
-
-                <Card>
-                  <header className="card-head">
-                    <SectionIcon tone="#F0F4F2">
-                      <IconTrend size={17} />
-                    </SectionIcon>
-                    <div className="card-title">KPI & bénéfice</div>
-                  </header>
-                  {sheet.kpis.length === 0 ? (
-                    <div className="state">Aucun KPI rattaché à cette opportunité.</div>
-                  ) : (
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-                        gap: 14,
-                      }}
-                    >
-                      {sheet.kpis.map((kpi) => (
-                        <KpiTile key={kpi.id} kpi={kpi} />
-                      ))}
-                    </div>
-                  )}
-                </Card>
-
-                <Card>
-                  <header className="card-head">
-                    <SectionIcon tone="var(--red-soft)">
-                      <IconAlert size={17} style={{ color: "var(--red)" }} />
-                    </SectionIcon>
-                    <div className="card-title">Risques & conformité</div>
-                  </header>
-                  {sheet.risks.length === 0 ? (
-                    <div className="state">Aucun risque déclaré.</div>
-                  ) : (
-                    sheet.risks.map((risk) => <RiskRow key={risk.title} risk={risk} />)
-                  )}
-                </Card>
-              </div>
-
-              {/* ------------------------------------------------------ colonne latérale */}
-              <div className="stack">
-                {opportunityId && <CommitteePanel opportunityId={opportunityId} sheet={sheet} />}
-
-                <Card dark>
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      letterSpacing: "0.1em",
-                      textTransform: "uppercase",
-                      color: "#8ba79a",
-                      textAlign: "center",
-                    }}
-                  >
-                    Score de priorité
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: "var(--serif)",
-                      fontSize: 56,
-                      fontWeight: 600,
-                      textAlign: "center",
-                      color: "#fff",
-                      lineHeight: 1.1,
-                      margin: "10px 0 4px",
-                    }}
-                  >
-                    {Math.round(sheet.priority.priority_score)}
-                  </div>
-                  <div style={{ textAlign: "center", color: "#3FBF8F", fontSize: 14 }}>
-                    Rang {sheet.priority.rank ?? "—"} / {sheet.priority.portfolio_size} · Vague{" "}
-                    {sheet.priority.wave ?? "—"}
-                  </div>
-                  <div
-                    style={{
-                      borderTop: "1px solid rgba(255,255,255,0.1)",
-                      margin: "18px 0 4px",
-                    }}
-                  />
-                  {sheet.priority.contributions.map((contribution) => (
-                    <KeyValue
-                      key={contribution.criterion}
-                      label={contribution.label}
-                      value={Math.round(contribution.value)}
-                    />
-                  ))}
-                  {sheet.priority.risk_penalty > 0 && (
-                    <KeyValue
-                      label="Pénalité de risque"
-                      value={`− ${formatDecimal(sheet.priority.risk_penalty)}`}
-                    />
-                  )}
-                </Card>
-
-                {sheet.business_case && (
-                <Card title="Business case">
-                  <KeyValue
-                    label={`TCO (${sheet.business_case.horizon_years} ans)`}
-                    value={formatEuro(sheet.business_case.tco_eur)}
-                  />
-                  <KeyValue
-                    label="Gains annuels"
-                    value={
-                      <span style={{ color: "var(--accent)" }}>
-                        {formatEuro(sheet.business_case.annual_benefit_eur)}
-                      </span>
-                    }
-                  />
-                  <KeyValue
-                    label="ROI"
-                    value={
-                      <span style={{ color: "var(--accent)" }}>
-                        {formatPercent(sheet.business_case.roi_percent)}
-                      </span>
-                    }
-                  />
-                  <KeyValue
-                    label="Payback"
-                    value={
-                      sheet.business_case.payback_months
-                        ? `${formatDecimal(sheet.business_case.payback_months)} mois`
-                        : "—"
-                    }
-                  />
-                </Card>
-                )}
-
-                <Card title="Explicabilité">
-                  <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.65 }}>
-                    {sheet.priority.formula}
-                  </div>
-                  {can("portfolio.prioritize") && <Link className="card-link" to="/portefeuille" style={{ display: "inline-block", marginTop: 12 }}>
-                    Ajuster les pondérations
-                  </Link>}
-                </Card>
+          <>
+            <dl className="summary">
+              {people?.map(([label, name]) => (
+                <div className="figure" key={label}>
+                  <dt>{label}</dt>
+                  <dd className={name ? "figure-name" : "muted"}>{name || "À désigner"}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="sheet">
+              <aside>
+                <CommitteePanel opportunityId={id} sheet={sheet} />
+                <Priority priority={sheet.priority} />
+                {sheet.business_case && <BusinessCase data={sheet.business_case} />}
+              </aside>
+              <div>
+                <Need sheet={sheet} />
+                <Solution recommendation={sheet.recommendation} />
+                <Section title="Indicateurs de réussite">
+                  <KpiList kpis={sheet.kpis} />
+                </Section>
+                <Risks risks={sheet.risks} />
               </div>
             </div>
-          </div>
+          </>
         )}
       </Page>
     </>

@@ -30,15 +30,10 @@ export default function Home() {
 
   return (
     <div className="content">
-      <div className="card">
-        <div className="card-title" style={{ marginBottom: 8 }}>
-          Aucun écran accessible
-        </div>
-        <p className="muted" style={{ marginTop: 0, lineHeight: 1.7, marginBottom: 0 }}>
-          Votre compte ne porte encore aucun rôle. Contactez l'administrateur de votre
-          organisation pour qu'il vous en attribue un.
-        </p>
-      </div>
+      <h1>Aucun écran accessible</h1>
+      <p className="prose">
+        Votre compte ne porte encore aucun rôle. L'administrateur de votre organisation peut vous en attribuer un.
+      </p>
     </div>
   );
 }

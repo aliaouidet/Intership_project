@@ -1,250 +1,184 @@
-import { useMemo, useState } from "react";
-import { errorMessage } from "@/api/client";
-import { useCreateRole, usePermissionCatalog, useRoleTemplates, useRoles } from "@/features/admin/queries";
-import { IconCheck, IconLock, IconPlus } from "@/components/Icons";
-import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+/** Rôles : ceux de la plateforme se consultent, ceux de l'organisation se composent. */
+import { useState } from "react";
+import type { FormEvent } from "react";
+
+import type { RoleSummary } from "@/api/types";
+import { DataTable } from "@/components/DataTable";
+import type { Column } from "@/components/DataTable";
+import { Dialog } from "@/components/Dialog";
+import { ErrorState, Loading, Section } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
+import { plural } from "@/lib/format";
+import { useCreateRole, usePermissionCatalog, useRoles } from "./queries";
 import { SCOPE_LABELS } from "./scope";
 
-function RoleDrawer({ onClose }: { onClose: () => void }) {
-  const { can } = useAuth();
-  const { data: catalog } = usePermissionCatalog(can("role.read"));
-  const createRole = useCreateRole();
-  const [form, setForm] = useState({
-    code: "",
-    label: "",
-    description: "",
-    scope_level: "organization",
-    permission_codes: [] as string[],
-  });
-  const [error, setError] = useState<string | null>(null);
+const COLUMNS: Column<RoleSummary>[] = [
+  { key: "role", label: "Rôle", sort: (row) => row.label,
+    render: (row) => (
+      <>
+        <strong>{row.label}</strong>
+        <span>{row.description}</span>
+      </>
+    ) },
+  { key: "perimetre", label: "Périmètre", sort: (row) => row.scope_level,
+    render: (row) => SCOPE_LABELS[row.scope_level] ?? row.scope_level },
+  { key: "permissions", label: "Permissions", numeric: true, first: "desc", sort: (row) => row.permission_codes.length,
+    render: (row) => row.permission_codes.length },
+  { key: "comptes", label: "Comptes", numeric: true, first: "desc", sort: (row) => row.user_count,
+    render: (row) => row.user_count },
+  { key: "origine", label: "Origine", render: (row) => (row.is_system || row.is_platform ? "Fourni" : "Créé ici") },
+];
 
-  const groups = useMemo(() => {
-    const out = new Map<string, { code: string; label: string }[]>();
-    (catalog ?? []).forEach((permission) => {
-      const group = permission.group ?? "Autres";
-      if (!out.has(group)) out.set(group, []);
-      out.get(group)!.push({ code: permission.code, label: permission.label });
-    });
-    return [...out.entries()];
-  }, [catalog]);
+/** Permissions rangées par domaine, avec leur libellé et non leur code. */
+function usePermissionGroups() {
+  const { data } = usePermissionCatalog();
+  const groups = new Map<string, { code: string; label: string }[]>();
+  for (const permission of data ?? []) {
+    const name = permission.group ?? "Autres";
+    groups.set(name, [...(groups.get(name) ?? []), permission]);
+  }
+  return [...groups];
+}
+
+function RoleDetails({ role, onClose }: { role: RoleSummary; onClose: () => void }) {
+  const groups = usePermissionGroups();
+  return (
+    <Dialog title={role.label} placement="right" wide onClose={onClose}>
+      <p className="prose">{role.description}</p>
+      {groups.map(([name, permissions]) => {
+        const granted = permissions.filter((item) => role.permission_codes.includes(item.code));
+        return (
+          granted.length > 0 && (
+            <section className="question-group" key={name}>
+              <h3>{name}</h3>
+              <ul className="bullets">
+                {granted.map((item) => (
+                  <li key={item.code}>{item.label}</li>
+                ))}
+              </ul>
+            </section>
+          )
+        );
+      })}
+    </Dialog>
+  );
+}
+
+function RoleForm({ onClose }: { onClose: () => void }) {
+  const groups = usePermissionGroups();
+  const create = useCreateRole();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [dirty, setDirty] = useState(false);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    create.mutate({ ...values, permission_codes: permissions }, { onSuccess: onClose });
+  }
 
   return (
-    <>
-      <div className="drawer-backdrop" onClick={onClose} />
-      <form
-        className="drawer"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setError(null);
-          try {
-            await createRole.mutateAsync(form);
-            onClose();
-          } catch (e) {
-            setError(errorMessage(e));
-          }
-        }}
-      >
-        <div className="drawer-head">
-          <div>
-            <div className="card-title">Nouveau rôle</div>
-            <div className="card-sub">
-              Composé à partir des permissions ouvertes à votre organisation.
-            </div>
-          </div>
-        </div>
-
-        <div className="drawer-body">
-          {error && <ErrorState error={new Error(error)} />}
-
-          <div className="form-grid">
-            <div className="cell field">
-              <label htmlFor="r-code">Code technique</label>
-              <input
-                id="r-code"
-                className="input"
-                required
-                pattern="[a-z0-9_]+"
-                placeholder="referent_qualite"
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value.toLowerCase() })}
-              />
-              <span className="help">Minuscules, chiffres et tirets bas uniquement.</span>
-            </div>
-            <div className="cell field">
-              <label htmlFor="r-label">Libellé</label>
-              <input
-                id="r-label"
-                className="input"
-                required
-                value={form.label}
-                onChange={(e) => setForm({ ...form, label: e.target.value })}
-              />
-            </div>
-            <div className="cell field">
-              <label htmlFor="r-scope">Périmètre</label>
-              <select
-                id="r-scope"
-                className="select"
-                value={form.scope_level}
-                onChange={(e) => setForm({ ...form, scope_level: e.target.value })}
-              >
-                <option value="organization">Organisation</option>
-                <option value="site">Site</option>
-                <option value="department">Département</option>
-                <option value="own">Contributions personnelles</option>
-              </select>
-            </div>
-            <div className="cell wide field">
-              <label htmlFor="r-desc">Description</label>
-              <textarea
-                id="r-desc"
-                className="textarea"
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <h3 className="section-title">
-            Permissions ({form.permission_codes.length} sélectionnées)
-          </h3>
-          <div className="perm-groups">
-            {groups.map(([group, permissions]) => (
-              <div key={group}>
-                <div className="perm-group-title">{group}</div>
-                {permissions.map((permission) => {
-                  const locked = permission.code === "platform.admin";
-                  return (
-                    <label
-                      key={permission.code}
-                      className={locked ? "perm-check locked" : "perm-check"}
-                      title={locked ? "Permission réservée à la plateforme Medicacom" : permission.label}
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={locked}
-                        checked={form.permission_codes.includes(permission.code)}
-                        onChange={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            permission_codes: prev.permission_codes.includes(permission.code)
-                              ? prev.permission_codes.filter((c) => c !== permission.code)
-                              : [...prev.permission_codes, permission.code],
-                          }))
-                        }
-                      />
-                      <span>
-                        <code style={{ fontSize: 11.5 }}>{permission.code}</code>
-                        {locked && <IconLock size={12} style={{ marginLeft: 6, verticalAlign: -1 }} />}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="drawer-foot">
-          <button type="button" className="btn" onClick={onClose}>
+    <Dialog
+      title="Créer un rôle"
+      placement="right"
+      wide
+      dirty={dirty}
+      onClose={onClose}
+      footer={(close) => (
+        <>
+          <span className="muted foot-note">{plural(permissions.length, "permission")}</span>
+          <button type="button" className="btn" onClick={close}>
             Annuler
           </button>
-          <button type="submit" className="btn btn-primary" disabled={createRole.isPending}>
-            <IconCheck size={16} />
-            {createRole.isPending ? "Création..." : "Créer le rôle"}
+          <button type="submit" form="role-form" className="btn btn-primary" disabled={create.isPending || !permissions.length}>
+            {create.isPending ? "Création" : "Créer le rôle"}
           </button>
+        </>
+      )}
+    >
+      <form id="role-form" onSubmit={submit} onChange={() => setDirty(true)}>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="role-label">Nom</label>
+            <input id="role-label" name="label" className="input" required autoFocus />
+          </div>
+          <div className="field">
+            <label htmlFor="role-code">Identifiant</label>
+            <input
+              id="role-code"
+              name="code"
+              className="input"
+              required
+              pattern="[a-z0-9_]+"
+              aria-describedby="role-code-help"
+            />
+            <span className="help" id="role-code-help">
+              Minuscules, chiffres et tirets bas, par exemple referent_qualite
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="role-scope">Périmètre</label>
+            <select id="role-scope" name="scope_level" className="select" defaultValue="department">
+              {["organization", "site", "department", "own"].map((code) => (
+                <option key={code} value={code}>
+                  {SCOPE_LABELS[code]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field wide">
+            <label htmlFor="role-description">Description (facultatif)</label>
+            <textarea id="role-description" name="description" className="textarea textarea-short" />
+          </div>
         </div>
+        {groups.map(([name, items]) => (
+          <fieldset className="checks" key={name}>
+            <legend>{name}</legend>
+            {items
+              .filter((item) => item.code !== "platform.admin")
+              .map((item) => (
+                <label className="check" key={item.code}>
+                  <input
+                    type="checkbox"
+                    checked={permissions.includes(item.code)}
+                    onChange={(event) =>
+                      setPermissions((current) =>
+                        event.target.checked ? [...current, item.code] : current.filter((code) => code !== item.code),
+                      )
+                    }
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+          </fieldset>
+        ))}
+        {create.error && <ErrorState error={create.error} />}
       </form>
-    </>
+    </Dialog>
   );
 }
 
 export function RolesTab() {
   const { can } = useAuth();
-  const { data: roles, isLoading, error } = useRoles(can("role.read"));
-  const { data: templates } = useRoleTemplates(can("role.read"));
-  const [drawer, setDrawer] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const { data, isLoading, error } = useRoles();
+  const [open, setOpen] = useState<RoleSummary | "new" | null>(null);
 
   if (isLoading) return <Loading />;
   if (error) return <ErrorState error={error} />;
-
-  const describe = (code: string) => templates?.find((t) => t.code === code)?.description;
-
   return (
-    <>
-      <Card
-        title="Rôles et permissions"
-        subtitle="Les rôles fournis par la plateforme ne sont pas modifiables ; créez un rôle personnalisé pour ajuster les droits."
-        action={
-          can("role.manage") ? (
-            <button type="button" className="btn btn-primary" onClick={() => setDrawer(true)}>
-              <IconPlus size={16} />
-              Créer un rôle
-            </button>
-          ) : undefined
-        }
-      >
-        <div className="table-wrap">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Rôle</th>
-                <th>Périmètre</th>
-                <th>Permissions</th>
-                <th>Utilisateurs</th>
-                <th>Nature</th>
-              </tr>
-            </thead>
-            <tbody>
-              {roles?.map((role) => (
-                <>
-                  <tr
-                    key={role.code}
-                    className="clickable"
-                    onClick={() => setExpanded(expanded === role.code ? null : role.code)}
-                  >
-                    <td style={{ fontWeight: 500 }}>
-                      {role.label}
-                      <div className="muted" style={{ fontSize: 12.5 }}>
-                        {describe(role.code) ?? role.description ?? role.code}
-                      </div>
-                    </td>
-                    <td className="muted">{SCOPE_LABELS[role.scope_level] ?? role.scope_level}</td>
-                    <td className="num">{role.permission_codes.length}</td>
-                    <td className="muted">{role.user_count}</td>
-                    <td>
-                      {role.is_platform ? (
-                        <Badge tone="badge-amber">Plateforme</Badge>
-                      ) : role.is_system ? (
-                        <Badge tone="badge-grey">Système</Badge>
-                      ) : (
-                        <Badge tone="badge-teal">Personnalisé</Badge>
-                      )}
-                    </td>
-                  </tr>
-                  {expanded === role.code && (
-                    <tr key={`${role.code}-detail`}>
-                      <td colSpan={5} style={{ background: "#fbfdfc" }}>
-                        <div className="chips">
-                          {role.permission_codes.map((code) => (
-                            <span className="chip-sm" key={code}>
-                              {code}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {drawer && <RoleDrawer onClose={() => setDrawer(false)} />}
-    </>
+    <Section
+      title={plural(data?.length ?? 0, "rôle")}
+      note="Les rôles fournis ne se modifient pas. Créez le vôtre pour des droits différents."
+      action={
+        can("role.manage") && (
+          <button type="button" className="btn btn-primary" onClick={() => setOpen("new")}>
+            Créer un rôle
+          </button>
+        )
+      }
+    >
+      <DataTable label="Rôles" columns={COLUMNS} rows={data ?? []} defaultSort="role" onOpen={setOpen} empty="Aucun rôle." />
+      {open === "new" && <RoleForm onClose={() => setOpen(null)} />}
+      {open && open !== "new" && <RoleDetails role={open} onClose={() => setOpen(null)} />}
+    </Section>
   );
 }

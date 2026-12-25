@@ -1,20 +1,13 @@
 /** Liste de suivi d'un projet : lecture pour tous, ajout et statut pour qui le pilote. */
 import { useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { Dialog } from "@/components/Dialog";
+import { FormDialog } from "@/components/FormDialog";
+import type { Field } from "@/components/FormDialog";
 import { EmptyState, ErrorState, Section } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
 import { useSaveItem } from "./queries";
 import type { Collection } from "./queries";
-
-export interface Field {
-  name: string;
-  label: string;
-  type?: "text" | "date" | "number";
-  options?: { value: string | number; label: string }[];
-  required?: boolean;
-}
 
 export function TrackingList<T extends { id: number; status: string }>({
   projectId,
@@ -43,17 +36,6 @@ export function TrackingList<T extends { id: number; status: string }>({
   const update = useSaveItem(projectId, collection);
   const editable = can("project.manage");
 
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values: Record<string, unknown> = {};
-    new FormData(event.currentTarget).forEach((value, name) => {
-      if (value === "") return;
-      const numeric = fields.find((field) => field.name === name)?.type === "number";
-      values[name] = numeric ? Number(value) : value;
-    });
-    save.mutate(values, { onSuccess: () => setAdding(false) });
-  }
-
   return (
     <Section
       title={title}
@@ -62,10 +44,7 @@ export function TrackingList<T extends { id: number; status: string }>({
           <button
             type="button"
             className="btn"
-            onClick={() => {
-              save.reset();
-              setAdding(true);
-            }}
+            onClick={() => setAdding(true)}
           >
             {addLabel}
           </button>
@@ -106,47 +85,12 @@ export function TrackingList<T extends { id: number; status: string }>({
       </ul>
 
       {adding && (
-        <Dialog
+        <FormDialog
           title={addLabel}
+          fields={fields}
+          onSubmit={(values) => save.mutateAsync(values)}
           onClose={() => setAdding(false)}
-          footer={
-            <>
-              <button type="button" className="btn" onClick={() => setAdding(false)}>
-                Annuler
-              </button>
-              <button type="submit" form={`add-${collection}`} className="btn btn-primary" disabled={save.isPending}>
-                {save.isPending ? "Enregistrement" : "Ajouter"}
-              </button>
-            </>
-          }
-        >
-          <form id={`add-${collection}`} onSubmit={add}>
-            {fields.map((field, index) => (
-              <div className="field" key={field.name}>
-                <label htmlFor={`${collection}-${field.name}`}>{field.label}</label>
-                {field.options ? (
-                  <select id={`${collection}-${field.name}`} name={field.name} className="select">
-                    {field.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={`${collection}-${field.name}`}
-                    name={field.name}
-                    className="input"
-                    type={field.type ?? "text"}
-                    required={field.required}
-                    autoFocus={index === 0}
-                  />
-                )}
-              </div>
-            ))}
-            {save.error && <ErrorState error={save.error} />}
-          </form>
-        </Dialog>
+        />
       )}
     </Section>
   );

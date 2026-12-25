@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, get } from "@/api/client";
-import type { DuplicatePair, Opportunity, Questionnaire, Recommendation, Reference, ScoreExplanation } from "@/api/types";
+import type { DuplicatePair, Opportunity, Questionnaire, Reference } from "@/api/types";
 
 export interface OpportunityFilters {
   department_id?: number;
@@ -40,13 +40,6 @@ export const useQuestionnaire = (departmentId?: number) =>
         "/opportunities/questionnaire",
         departmentId ? { department_id: departmentId } : undefined,
       ),
-  });
-
-export const useScoreExplanation = (id?: number) =>
-  useQuery({
-    queryKey: ["score", id],
-    queryFn: () => get<ScoreExplanation>(`/opportunities/${id}/score`),
-    enabled: Boolean(id),
   });
 
 /** Invalide tout ce qui depend du portefeuille apres une ecriture. */
@@ -90,20 +83,6 @@ export const useDeleteOpportunity = () => {
       return id;
     },
     onSuccess: () => invalidatePortfolio(queryClient),
-  });
-};
-
-export const useQualify = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await api.post<Recommendation>(`/opportunities/${id}/qualify`);
-      return data;
-    },
-    onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ["opportunity", id] });
-      queryClient.invalidateQueries({ queryKey: ["opportunities"] });
-    },
   });
 };
 

@@ -1,489 +1,373 @@
 /**
- * Écran 3b — Recueil et modification d'une opportunité.
+ * Dépôt et modification d'une opportunité, étape par étape.
  *
- * Le même formulaire sert à créer et à modifier : en modification il est pré-rempli
- * depuis l'API et n'envoie que les champs réellement changés, ce qui laisse le journal
- * d'audit lisible au lieu de le remplir de faux changements.
- *
- * Le questionnaire lui-même vient du backend : tronc commun plus volet propre à la
- * famille métier du département choisi.
+ * Le questionnaire vient du backend : un tronc commun, plus un volet propre au métier du
+ * département. À la création, la saisie est gardée sur l'appareil jusqu'à l'envoi.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { errorMessage } from "@/api/client";
-import { useCreateOpportunity, useDeleteOpportunity, useOpportunity, useQuestionnaire, useUpdateOpportunity } from "@/features/opportunities/queries";
-import { useDepartments, useSites } from "@/features/admin/queries";
-import type { Opportunity, QuestionnaireQuestion, QuestionnaireSection } from "@/api/types";
-import { IconAlert, IconArrowLeft, IconCheck, IconTrash } from "@/components/Icons";
+import type { Opportunity, QuestionnaireSection } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
-import { Card, ErrorState, Loading } from "@/components/ui";
+import { ErrorState, Loading } from "@/components/ui";
+import { useDepartments, useSites } from "@/features/admin/queries";
 import { useAuth } from "@/features/auth/auth";
+import { formatNumber } from "@/lib/format";
+import { DeleteOpportunity } from "./DeleteOpportunity";
+import { QuestionField } from "./QuestionField";
+import { fieldErrors, payloadOf, problem, readDraft, valuesOf, writeDraft } from "./formState";
+import type { FormValue, Values } from "./formState";
+import { useCreateOpportunity, useOpportunity, useQuestionnaire, useUpdateOpportunity } from "./queries";
 
-type FormValue = string | number | boolean | null;
-
-/** Champs portés par la table opportunity ; le reste part dans `answers`. */
-const MODEL_FIELDS = new Set([
-  "title",
-  "summary",
-  "as_is_context",
-  "pain_points",
-  "desired_outcome",
-  "sponsor",
-  "business_owner",
-  "technical_owner",
-  "volume_per_month",
-  "data_available",
-  "data_structured",
-  "data_quality",
-  "ground_truth_available",
-  "unstructured_text",
-  "image_or_video",
-  "content_generation",
-  "multi_step_autonomy",
-  "rule_based",
-  "repetitive_task",
-  "reporting_need",
-  "process_unstable",
-  "regulated_gxp",
-  "human_in_the_loop",
-  "impact_business",
-  "impact_financial",
-  "feasibility",
-  "alignment",
-  "expected_benefit_eur",
-  "estimated_cost_eur",
-  "risk_probability",
-  "risk_impact",
-]);
-
-function Question({
-  question,
-  value,
-  onChange,
-}: {
-  question: QuestionnaireQuestion;
-  value: FormValue;
-  onChange: (value: FormValue) => void;
-}) {
-  if (question.type === "boolean") {
-    const checked = value === true;
-    return (
-      <label className={checked ? "check on" : "check"} style={{ marginBottom: 16 }}>
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        <span>{question.label}</span>
-      </label>
-    );
-  }
-
-  return (
-    <div className="field">
-      <label htmlFor={question.field}>
-        {question.label}
-        {question.required && <span style={{ color: "var(--red)" }}> *</span>}
-      </label>
-
-      {question.type === "textarea" && (
-        <textarea
-          id={question.field}
-          className="textarea"
-          value={typeof value === "string" ? value : ""}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-
-      {question.type === "text" && (
-        <input
-          id={question.field}
-          className="input"
-          value={typeof value === "string" ? value : ""}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-
-      {(question.type === "number" || question.type === "scale") && (
-        <>
-          <input
-            id={question.field}
-            className="input"
-            type="number"
-            min={question.min}
-            max={question.max}
-            value={value === null || value === undefined || value === "" ? "" : Number(value)}
-            onChange={(event) =>
-              onChange(event.target.value === "" ? null : Number(event.target.value))
-            }
-          />
-          {(question.unit || question.type === "scale") && (
-            <span className="help">
-              {question.type === "scale"
-                ? `Échelle ${question.min ?? 0} à ${question.max ?? 100}`
-                : question.unit}
-            </span>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function Section({
+function Questions({
   section,
   values,
+  errors,
   onChange,
 }: {
   section: QuestionnaireSection;
-  values: Record<string, FormValue>;
+  values: Values;
+  errors: Record<string, string>;
   onChange: (field: string, value: FormValue) => void;
 }) {
-  // L'ordre déclaré par le questionnaire est conservé : seules les zones de texte long
-  // occupent toute la largeur, les autres champs se rangent en colonnes.
+  const checks = section.questions.filter((question) => question.type === "boolean");
+  const fields = section.questions.filter((question) => question.type !== "boolean");
+  const render = (question: (typeof fields)[number]) => (
+    <QuestionField
+      key={question.field}
+      question={question}
+      value={values[question.field] ?? null}
+      error={errors[question.field]}
+      onChange={(value) => onChange(question.field, value)}
+    />
+  );
   return (
     <>
-      <h3 className="section-title">{section.title}</h3>
-      <div className="form-grid">
-        {section.questions.map((question) => (
-          <div key={question.field} className={question.type === "textarea" ? "cell wide" : "cell"}>
-            <Question
-              question={question}
-              value={values[question.field] ?? (question.type === "boolean" ? false : null)}
-              onChange={(value) => onChange(question.field, value)}
-            />
-          </div>
-        ))}
-      </div>
+      {checks.length > 0 && (
+        <fieldset className="checks">
+          <legend>Cochez ce qui s'applique</legend>
+          {checks.map(render)}
+        </fieldset>
+      )}
+      {fields.length > 0 && <div className="form-grid">{fields.map(render)}</div>}
     </>
   );
 }
 
-/** Reconstruit l'état du formulaire à partir d'une opportunité existante. */
-function toFormValues(opportunity: Opportunity): Record<string, FormValue> {
-  const values: Record<string, FormValue> = {};
-  MODEL_FIELDS.forEach((field) => {
-    const value = (opportunity as unknown as Record<string, unknown>)[field];
-    if (value !== null && value !== undefined) values[field] = value as FormValue;
-  });
-  // Les réponses libres du questionnaire départemental reviennent telles quelles.
-  Object.entries(opportunity.answers ?? {}).forEach(([field, value]) => {
-    if (!MODEL_FIELDS.has(field) && typeof value !== "object") {
-      values[field] = value as FormValue;
-    }
-  });
-  return values;
+function Recap({
+  sections,
+  values,
+  place,
+  onEdit,
+}: {
+  sections: QuestionnaireSection[];
+  values: Values;
+  place: string;
+  onEdit: (step: number) => void;
+}) {
+  const show = (value: FormValue) =>
+    typeof value === "boolean" ? "Oui" : typeof value === "number" ? formatNumber(value) : value;
+  return (
+    <>
+      {sections.map((section, index) => {
+        const answered = section.questions.filter(({ field }) => ![null, undefined, "", false].includes(values[field] as null));
+        return (
+          <section className="recap" key={section.code}>
+            <header>
+              <h3>{section.title}</h3>
+              <button type="button" className="btn btn-quiet" onClick={() => onEdit(index)}>
+                Modifier<span className="visually-hidden"> : {section.title}</span>
+              </button>
+            </header>
+            <dl className="facts">
+              {index === 0 && (
+                <div>
+                  <dt>Rattachement</dt>
+                  <dd>{place}</dd>
+                </div>
+              )}
+              {answered.map(({ field, label, unit }) => (
+                <div key={field}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {show(values[field])} {unit}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {answered.length === 0 && index > 0 && <p className="muted">Rien de renseigné.</p>}
+          </section>
+        );
+      })}
+    </>
+  );
 }
 
-export default function OpportunityForm() {
+function Form({ existing }: { existing: Opportunity | null }) {
   const navigate = useNavigate();
-  const { id } = useParams();
-  const { can } = useAuth();
-
-  const opportunityId = id ? Number(id) : undefined;
-  const isEdit = Boolean(opportunityId);
-
-  const { data: existing, isLoading: loadingExisting, error: loadError } = useOpportunity(opportunityId);
-  const { data: departments } = useDepartments(can("department.read"));
+  const { can, user, isOrganizationWide } = useAuth();
+  const userId = user!.id;
+  const { data: allDepartments } = useDepartments(can("department.read"));
   const { data: sites } = useSites(can("site.read"));
 
-  const [departmentId, setDepartmentId] = useState<string>("");
-  const [siteId, setSiteId] = useState<string>("");
-  const [values, setValues] = useState<Record<string, FormValue>>({ human_in_the_loop: true });
-  const [initial, setInitial] = useState<Record<string, FormValue>>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // Un responsable ne dépose que pour ses départements : les autres seraient refusés.
+  const own = user!.scope.department_ids;
+  const departments = allDepartments?.filter((item) => isOrganizationWide || own.includes(item.id));
 
-  const { data: questionnaire, isLoading } = useQuestionnaire(
-    departmentId ? Number(departmentId) : undefined,
+  const [initial] = useState(() => (existing ? valuesOf(existing) : null));
+  const [draft] = useState(() => (existing ? null : readDraft(userId)));
+  const blank = { human_in_the_loop: true };
+  const defaultDepartment = own.length === 1 && !isOrganizationWide ? String(own[0]) : "";
+  const [values, setValues] = useState<Values>(initial ?? draft?.values ?? blank);
+  const [departmentId, setDepartmentId] = useState(
+    existing ? String(existing.department_id ?? "") : (draft?.departmentId ?? defaultDepartment),
   );
-  const createOpportunity = useCreateOpportunity();
-  const updateOpportunity = useUpdateOpportunity();
-  const deleteOpportunity = useDeleteOpportunity();
+  const [siteId, setSiteId] = useState(existing ? String(existing.site_id ?? "") : (draft?.siteId ?? ""));
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<unknown>(null);
+  const [resumed, setResumed] = useState(draft !== null);
+  const [deleting, setDeleting] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  // Pré-remplissage : une seule fois, à l'arrivée de l'opportunité.
+  const { data: questionnaire, error: loadError } = useQuestionnaire(departmentId ? Number(departmentId) : undefined);
+  const create = useCreateOpportunity();
+  const update = useUpdateOpportunity();
+  const pending = create.isPending || update.isPending;
+
+  const sections = questionnaire
+    ? [...questionnaire.common, ...(questionnaire.specific ? [questionnaire.specific] : [])]
+    : [];
+  const titles = [...sections.map((section) => section.title), "Vérification"];
+  const last = titles.length - 1;
+  const section = sections[step];
+
+  const changes = {
+    ...payloadOf(values, initial),
+    ...(!existing || departmentId !== String(existing.department_id ?? "")
+      ? { department_id: departmentId ? Number(departmentId) : null }
+      : {}),
+    ...(!existing || siteId !== String(existing.site_id ?? "") ? { site_id: siteId ? Number(siteId) : null } : {}),
+  };
+  const dirty = existing ? Object.keys(changes).length > 0 : Object.keys(payloadOf(values, blank)).length > 0;
+
   useEffect(() => {
-    if (!existing) return;
-    const loaded = toFormValues(existing);
-    setValues(loaded);
-    setInitial(loaded);
-    setDepartmentId(existing.department_id ? String(existing.department_id) : "");
-    setSiteId(existing.site_id ? String(existing.site_id) : "");
-  }, [existing]);
+    if (!existing && dirty) writeDraft(userId, { values, departmentId, siteId });
+  }, [existing, dirty, userId, values, departmentId, siteId]);
 
-  const sections = useMemo(() => {
-    if (!questionnaire) return [];
-    return questionnaire.specific
-      ? [...questionnaire.common, questionnaire.specific]
-      : questionnaire.common;
-  }, [questionnaire]);
+  function setValue(field: string, value: FormValue) {
+    setValues((current) => ({ ...current, [field]: value }));
+    setErrors(({ [field]: _fixed, ...others }) => others);
+  }
 
-  const setValue = (field: string, value: FormValue) =>
-    setValues((previous) => ({ ...previous, [field]: value }));
+  function go(next: number) {
+    setStep(next);
+    // Le titre de l'étape reçoit le focus : lecteurs d'écran et défilement suivent.
+    requestAnimationFrame(() => heading.current?.focus());
+  }
 
-  const changedFields = useMemo(() => {
-    if (!isEdit) return Object.keys(values);
-    return Object.keys({ ...initial, ...values }).filter((field) => values[field] !== initial[field]);
-  }, [isEdit, values, initial]);
-
-  const departmentChanged =
-    isEdit && departmentId !== (existing?.department_id ? String(existing.department_id) : "");
-  const siteChanged = isEdit && siteId !== (existing?.site_id ? String(existing.site_id) : "");
-  const dirty = changedFields.length > 0 || departmentChanged || siteChanged;
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setSubmitError(null);
-
-    if (!values.title || String(values.title).trim() === "") {
-      setSubmitError("L'intitulé de l'opportunité est obligatoire.");
-      return;
-    }
-
-    const answers: Record<string, FormValue> = {};
-    const payload: Record<string, unknown> = {};
-
-    // En modification on n'envoie que le delta ; en création, tout ce qui est renseigné.
-    const fields = isEdit ? changedFields : Object.keys(values);
-    fields.forEach((field) => {
-      const value = values[field];
-      if (!isEdit && (value === null || value === "")) return;
-      if (MODEL_FIELDS.has(field)) payload[field] = value;
-      else answers[field] = value;
-    });
-
-    // Le questionnaire départemental voyage en bloc : un envoi partiel écraserait
-    // les réponses non modifiées.
-    if (Object.keys(answers).length > 0 || !isEdit) {
-      const merged: Record<string, FormValue> = {};
-      Object.entries(values).forEach(([field, value]) => {
-        if (!MODEL_FIELDS.has(field) && value !== null && value !== "") merged[field] = value;
-      });
-      payload.answers = merged;
-    }
-
-    if (!isEdit || departmentChanged) {
-      payload.department_id = departmentId ? Number(departmentId) : null;
-    }
-    if (!isEdit || siteChanged) {
-      payload.site_id = siteId ? Number(siteId) : null;
-    }
-
-    try {
-      if (isEdit && opportunityId) {
-        await updateOpportunity.mutateAsync({ id: opportunityId, ...payload });
-        navigate(`/fiches/${opportunityId}`);
-      } else {
-        const created = await createOpportunity.mutateAsync(payload);
-        navigate(`/fiches/${created.id}`);
+  /** Vérifie les sections données ; ouvre la première qui contient une erreur. */
+  function check(upTo: number): boolean {
+    const found: Record<string, string> = {};
+    let target = -1;
+    sections.slice(0, upTo + 1).forEach((item, index) => {
+      for (const question of item.questions) {
+        const message = problem(question, values[question.field]);
+        if (message) found[question.field] = message;
       }
-    } catch (error) {
-      setSubmitError(errorMessage(error));
-    }
+      if (index === 0 && !departmentId && departments?.length) found.department = "Choisissez le département concerné.";
+      if (target < 0 && Object.keys(found).length) target = index;
+    });
+    setErrors(found);
+    if (target < 0) return true;
+    setStep(target);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid]")?.focus());
+    return false;
   }
 
-  async function remove() {
-    if (!opportunityId) return;
-    setSubmitError(null);
+  async function save() {
+    if (!check(sections.length - 1)) return;
+    setFailure(null);
     try {
-      await deleteOpportunity.mutateAsync(opportunityId);
-      navigate("/opportunites");
+      const saved = existing
+        ? await update.mutateAsync({ id: existing.id, ...changes })
+        : await create.mutateAsync(changes);
+      if (!existing) writeDraft(userId, null);
+      navigate(`/fiches/${saved.id}`);
     } catch (error) {
-      setSubmitError(errorMessage(error));
-      setConfirmDelete(false);
+      const refused = fieldErrors(error);
+      const target = sections.findIndex((item) => item.questions.some(({ field }) => refused[field]));
+      if (target >= 0) {
+        setErrors(refused);
+        go(target);
+      }
+      setFailure(error);
     }
   }
 
-  const pending = createOpportunity.isPending || updateOpportunity.isPending;
-  const canEdit = isEdit ? can("opportunity.update") : can("opportunity.create");
-
-  if (isEdit && loadingExisting) {
-    return (
-      <>
-        <PageHeader title="Modifier l'opportunité" />
-        <Page>
-          <Loading label="Chargement de l'opportunité..." />
-        </Page>
-      </>
-    );
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (step === last) void save();
+    else if (check(step)) go(step + 1);
   }
 
-  if (isEdit && loadError) {
-    return (
-      <>
-        <PageHeader title="Modifier l'opportunité" />
-        <Page>
-          <ErrorState error={loadError} />
-        </Page>
-      </>
-    );
+  function restart() {
+    writeDraft(userId, null);
+    setValues(blank);
+    setDepartmentId(defaultDepartment);
+    setSiteId("");
+    setErrors({});
+    setResumed(false);
+    setStep(0);
   }
+
+  const nameOf = (items: { id: number; name: string }[] | undefined, id: string) =>
+    items?.find((item) => String(item.id) === id)?.name;
+  const place = [nameOf(departments, departmentId), nameOf(sites, siteId)].filter(Boolean).join(", ") || "Non précisé";
 
   return (
     <>
       <PageHeader
-        leading={
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={() => navigate(isEdit ? `/fiches/${opportunityId}` : "/opportunites")}
-            aria-label="Retour"
-          >
-            <IconArrowLeft size={18} />
-          </button>
-        }
-        title={isEdit ? existing?.title ?? "Modifier l'opportunité" : "Nouvelle opportunité"}
-        subtitle={
-          isEdit
-            ? `${existing?.code} · modification du dossier`
-            : "Questionnaire commun, complété par le volet propre au département"
-        }
+        title={existing?.title ?? "Nouvelle opportunité"}
+        subtitle={existing ? `${existing.code}, modification` : "Décrivez le besoin ; la solution et le score en découlent"}
         actions={
-          <>
-            {isEdit && can("opportunity.update") && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setConfirmDelete(true)}
-                disabled={deleteOpportunity.isPending}
-              >
-                <IconTrash size={17} />
+          existing && (
+            <>
+              <button type="button" className="btn" onClick={() => setDeleting(true)}>
                 Supprimer
               </button>
-            )}
-            <button
-              type="submit"
-              form="opportunity-form"
-              className="btn btn-primary"
-              disabled={pending || !canEdit || (isEdit && !dirty)}
-              title={isEdit && !dirty ? "Aucune modification à enregistrer" : undefined}
-            >
-              <IconCheck size={17} />
-              {pending
-                ? "Enregistrement..."
-                : isEdit
-                  ? "Enregistrer les modifications"
-                  : "Créer et qualifier"}
-            </button>
-          </>
+              <button type="button" className="btn btn-primary" onClick={save} disabled={!dirty || pending || !questionnaire}>
+                {pending ? "Enregistrement" : "Enregistrer"}
+              </button>
+            </>
+          )
         }
       />
       <Page>
-        <form id="opportunity-form" onSubmit={submit}>
-          <div className="stack">
-            {isEdit && (
-              <div className="readonly-banner">
-                <IconAlert size={16} />
-                Modifier les réponses relance la qualification : le type de solution et le
-                score de priorité sont recalculés à l'enregistrement.
-              </div>
-            )}
-
-            <Card
-              title="Rattachement"
-              subtitle="Le département détermine le volet spécifique du questionnaire"
-            >
-              <div className="form-grid">
-                <div className="cell field">
-                  <label htmlFor="form-dept">Département</label>
-                  <select
-                    id="form-dept"
-                    className="select"
-                    value={departmentId}
-                    onChange={(event) => setDepartmentId(event.target.value)}
-                  >
-                    <option value="">Sélectionner un département</option>
-                    {departments?.map((department) => (
-                      <option key={department.id} value={department.id}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="cell field">
-                  <label htmlFor="form-site">Site</label>
-                  <select
-                    id="form-site"
-                    className="select"
-                    value={siteId}
-                    onChange={(event) => setSiteId(event.target.value)}
-                  >
-                    <option value="">Sélectionner un site</option>
-                    {sites?.map((site) => (
-                      <option key={site.id} value={site.id}>
-                        {site.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </Card>
-
-            {isLoading && <Loading label="Chargement du questionnaire..." />}
-
-            {sections.length > 0 && (
-              <Card
-                title="Questionnaire de qualification"
-                subtitle={
-                  questionnaire?.specific
-                    ? "Tronc commun + volet départemental"
-                    : "Tronc commun — sélectionnez un département pour ajouter son volet"
-                }
-              >
-                {sections.map((section) => (
-                  <Section
-                    key={section.code}
-                    section={section}
-                    values={values}
-                    onChange={setValue}
-                  />
+        {resumed && (
+          <div className="notice-box row">
+            <span>Votre brouillon a été repris.</span>
+            <button type="button" className="btn btn-quiet" onClick={restart}>
+              Repartir de zéro
+            </button>
+          </div>
+        )}
+        {loadError && <ErrorState error={loadError} />}
+        {!questionnaire && !loadError && <Loading />}
+        {questionnaire && (
+          <div className="wizard">
+            <nav aria-label="Étapes">
+              <p className="wizard-count">
+                Étape {step + 1} sur {titles.length}
+              </p>
+              <ol>
+                {titles.map((title, index) => (
+                  <li key={title}>
+                    <button
+                      type="button"
+                      aria-current={index === step ? "step" : undefined}
+                      onClick={() => (index <= step || check(index - 1)) && go(index)}
+                    >
+                      {title}
+                    </button>
+                  </li>
                 ))}
-              </Card>
-            )}
-
-            {submitError && <ErrorState error={new Error(submitError)} />}
-
-            {isEdit && (
-              <div className="muted" style={{ fontSize: 13 }}>
-                {dirty
-                  ? `${changedFields.length + (departmentChanged ? 1 : 0) + (siteChanged ? 1 : 0)} champ(s) modifié(s) — seuls ces champs seront envoyés.`
-                  : "Aucune modification."}
+              </ol>
+            </nav>
+            <form onSubmit={submit} noValidate>
+              <h2 ref={heading} tabIndex={-1}>
+                {titles[step]}
+              </h2>
+              {step === 0 && (
+                <div className="form-grid">
+                  <div className="field">
+                    <label htmlFor="form-department">Département</label>
+                    <select
+                      id="form-department"
+                      className="select"
+                      value={departmentId}
+                      aria-invalid={errors.department ? true : undefined}
+                      aria-describedby={errors.department ? "form-department-error" : "form-department-help"}
+                      onChange={(event) => {
+                        setDepartmentId(event.target.value);
+                        setErrors(({ department: _fixed, ...others }) => others);
+                      }}
+                    >
+                      <option value="">Choisir</option>
+                      {departments?.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.department ? (
+                      <span className="field-error" id="form-department-error">
+                        {errors.department}
+                      </span>
+                    ) : (
+                      <span className="help" id="form-department-help">
+                        Il ajoute quelques questions propres au métier.
+                      </span>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="form-site">Site</label>
+                    <select id="form-site" className="select" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
+                      <option value="">Tous les sites</option>
+                      {sites?.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+              {section ? (
+                <Questions section={section} values={values} errors={errors} onChange={setValue} />
+              ) : (
+                <Recap sections={sections} values={values} place={place} onEdit={go} />
+              )}
+              {failure != null && <ErrorState error={failure} />}
+              <div className="wizard-foot">
+                {step > 0 && (
+                  <button type="button" className="btn" onClick={() => go(step - 1)}>
+                    Précédent
+                  </button>
+                )}
+                {(step < last || !existing) && (
+                  <button type="submit" className="btn btn-primary" disabled={pending}>
+                    {step < last ? "Continuer" : pending ? "Création" : "Créer l'opportunité"}
+                  </button>
+                )}
+                {!existing && dirty && <span className="muted">Brouillon gardé sur cet appareil</span>}
               </div>
-            )}
+            </form>
           </div>
-        </form>
+        )}
       </Page>
-
-      {confirmDelete && existing && (
-        <>
-          <div className="drawer-backdrop" onClick={() => setConfirmDelete(false)} />
-          <div className="confirm-dialog" role="alertdialog" aria-label="Confirmer la suppression">
-            <div className="card-title">Supprimer cette opportunité ?</div>
-            <p style={{ lineHeight: 1.7 }}>
-              <b>{existing.title}</b> ({existing.code}) sera supprimée, avec sa recommandation,
-              ses KPI, ses coûts et ses bénéfices. Cette action est définitive.
-            </p>
-            <p className="muted" style={{ fontSize: 13 }}>
-              La suppression est tracée dans le journal d'audit.
-            </p>
-            <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
-              <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={remove}
-                disabled={deleteOpportunity.isPending}
-              >
-                <IconTrash size={16} />
-                {deleteOpportunity.isPending ? "Suppression..." : "Supprimer définitivement"}
-              </button>
-            </div>
-          </div>
-        </>
+      {deleting && existing && (
+        <DeleteOpportunity
+          opportunity={existing}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => navigate("/opportunites", { replace: true })}
+        />
       )}
     </>
   );
+}
+
+export default function OpportunityForm() {
+  const id = Number(useParams().id) || undefined;
+  const { data, error } = useOpportunity(id);
+  if (id && !data) {
+    return (
+      <>
+        <PageHeader title="Modifier l'opportunité" />
+        <Page>{error ? <ErrorState error={error} /> : <Loading />}</Page>
+      </>
+    );
+  }
+  return <Form key={id ?? "new"} existing={id && data ? data : null} />;
 }

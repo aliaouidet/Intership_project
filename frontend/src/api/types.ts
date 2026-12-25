@@ -53,18 +53,6 @@ export type Issue = S["IssueOut"];
 /** Décision d'un comité ou d'une gate. */
 export type Decision = S["ApprovalCreate"]["decision"];
 
-export type ScopeLevel = "platform" | "organization" | "site" | "department" | "own";
-
-export interface RoleTemplate {
-  code: string;
-  label: string;
-  description: string;
-  scope_level: ScopeLevel;
-  scope_label: string;
-  is_platform: boolean;
-  permissions: string[];
-}
-
 export interface Recommendation {
   id: number;
   opportunity_id: number;
@@ -157,7 +145,9 @@ export interface Reference {
   ai_types: ReferenceItem[];
   phases: ReferenceItem[];
   statuses: ReferenceItem[];
+  /** Poids en vigueur dans l'organisation, puis poids d'origine du modèle. */
   scoring_weights: Record<string, number>;
+  default_scoring_weights: Record<string, number>;
 }
 
 export interface QuestionnaireQuestion {

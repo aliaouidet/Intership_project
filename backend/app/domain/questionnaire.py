@@ -53,8 +53,8 @@ COMMON_SECTIONS: list[dict[str, Any]] = [
             {"field": "regulated_gxp", "label": "Le périmètre est-il GxP, soumis à inspection ?", "type": "boolean"},
             {"field": "human_in_the_loop", "label": "Une validation humaine est-elle prévue ?", "type": "boolean"},
             {"field": "sponsor", "label": "Sponsor", "type": "text"},
-            {"field": "business_owner", "label": "Owner métier", "type": "text"},
-            {"field": "technical_owner", "label": "Owner technique", "type": "text"},
+            {"field": "business_owner", "label": "Responsable métier", "type": "text"},
+            {"field": "technical_owner", "label": "Responsable technique", "type": "text"},
         ],
     },
     {

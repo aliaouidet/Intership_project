@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { KpiCardData } from "@/api/types";
 import { Page, PageHeader } from "@/app/Layout";
 import { IconPlus } from "@/components/Icons";
+import { KpiList } from "@/components/KpiList";
 import { EmptyState, ErrorState, Figure, Loading, Meter, Section, Status } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth";
 import { formatDate, formatEuro, formatNumber, formatPercent, severityLabel } from "@/lib/format";
@@ -135,19 +136,7 @@ export default function DepartmentDashboard() {
 
             {data.kpi_progress.length > 0 && (
               <Section title="Indicateurs métier" note="Part du chemin parcouru entre le départ et la cible">
-                <ul className="records">
-                  {data.kpi_progress.map((kpi) => (
-                    <li key={kpi.id} className="record">
-                      <span className="record-main">
-                        <strong>{kpi.name}</strong>
-                      </span>
-                      <span className="record-progress">
-                        {formatPercent(kpi.progress_percent ?? 0)}
-                        <Meter ratio={(kpi.progress_percent ?? 0) / 100} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <KpiList kpis={data.kpi_progress} />
               </Section>
             )}
           </>

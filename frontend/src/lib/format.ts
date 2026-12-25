@@ -56,16 +56,6 @@ export const STATUS_LABELS: Record<string, string> = {
   arrete: "Arrêté",
 };
 
-export const STATUS_TONES: Record<string, string> = {
-  brouillon: "badge-grey",
-  evalue: "badge-grey",
-  business_case: "badge-teal",
-  approuve: "badge-green",
-  en_poc: "badge-amber",
-  en_attente: "badge-amber",
-  rejete: "badge-red",
-};
-
 export const PHASE_LABELS: Record<string, string> = {
   qualification: "Qualification",
   cadrage: "Cadrage",
@@ -74,22 +64,7 @@ export const PHASE_LABELS: Record<string, string> = {
   production: "En production",
 };
 
-/** Couleur d'une note de maturite 0-5 : rouge sous le seuil critique, ambre en vigilance. */
-export function maturityColor(score: number, blocking: boolean, watch: boolean): string {
-  if (blocking) return "var(--red)";
-  if (watch) return "var(--amber)";
-  if (score >= 4) return "var(--accent)";
-  return "#4FA383";
-}
-
-export function severityTone(score: number): string {
-  if (score >= 16) return "badge-red";
-  if (score >= 10) return "badge-amber";
-  if (score >= 5) return "badge-amber";
-  return "badge-grey";
-}
-
-export const SEVERITY_LABELS: Record<string, string> = {
+const SEVERITY_LABELS: Record<string, string> = {
   faible: "Faible",
   modere: "Modéré",
   eleve: "Élevé",
