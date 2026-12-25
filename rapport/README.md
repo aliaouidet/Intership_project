@@ -30,9 +30,10 @@ rapport/
 
 ## Avant de compiler
 
-Ouvrir `main.tex` et renseigner les variables marquées `[À COMPLÉTER : ...]` :
-université, école, département, formation, diplôme, auteur, encadrants.
-Aucune information d'établissement n'a été inventée.
+Les informations de la page de garde sont des variables en tête de `main.tex` :
+université, école, département, formation, diplôme, auteur, encadrants. Une variable
+laissée vide n'est pas imprimée. Restent à renseigner : département, formation, diplôme
+et noms des deux encadrants.
 
 ## Compilation
 
@@ -57,7 +58,7 @@ Le moteur attendu est **pdfLaTeX** (`inputenc` en UTF-8 + `fontenc` T1).
 `setspace`, `xcolor` (option `table`), `graphicx`, `float`, `tikz`, `pgfplots`,
 `booktabs`, `array`, `longtable`, `tabularx`, `multirow`, `makecell`, `enumitem`,
 `caption`, `subcaption`, `fancyhdr`, `titlesec`, `framed`, `listings`, `hyperref`,
-`cleveref`.
+`cleveref`, `etoolbox`.
 
 Tous figurent dans une distribution TeX Live complète ou MiKTeX.
 

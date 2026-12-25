@@ -34,7 +34,7 @@ const COLUMNS: Column<PortfolioRow>[] = [
       </CellMeter>
     ) },
   { key: "vague", label: "Vague", numeric: true, wide: true, sort: (row) => row.wave,
-    render: (row) => row.wave },
+    render: (row) => row.wave ?? "Non planifiée" },
   { key: "benefice", label: "Bénéfice annuel", numeric: true, first: "desc",
     sort: (row) => row.expected_benefit_eur, render: (row) => formatEuro(row.expected_benefit_eur) },
   { key: "risque", label: "Risque sur 25", numeric: true, first: "desc", sort: (row) => row.risk_score,
@@ -47,9 +47,9 @@ const COLUMNS: Column<PortfolioRow>[] = [
 
 /** Bénéfice attendu de chaque vague de lancement. */
 function Waves({ rows }: { rows: PortfolioRow[] }) {
-  const waves = [...new Set(rows.map((row) => row.wave))].sort().map((wave) => {
-    const items = rows.filter((row) => row.wave === wave);
-    return { label: `Vague ${wave}`, count: items.length, benefit: items.reduce((sum, row) => sum + row.expected_benefit_eur, 0) };
+  const waves = [...new Set(rows.map((row) => row.wave ?? Infinity))].sort((a, b) => a - b).map((wave) => {
+    const items = rows.filter((row) => (row.wave ?? Infinity) === wave);
+    return { label: Number.isFinite(wave) ? `Vague ${wave}` : "Non planifiée", count: items.length, benefit: items.reduce((sum, row) => sum + row.expected_benefit_eur, 0) };
   });
   return (
     <ChartPanel

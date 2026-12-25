@@ -13,12 +13,12 @@ export function useWidth() {
   return [ref, width] as const;
 }
 
-/** Graduations rondes couvrant l'intervalle, bornes comprises. */
+/** Graduations rondes couvrant l'intervalle, bornes comprises. Toujours deux au moins, même sans donnée. */
 export function ticks(min: number, max: number, count = 5): number[] {
-  const rough = (max - min || 1) / count;
+  const rough = (max - min || count) / count;
   const power = 10 ** Math.floor(Math.log10(rough));
   const step = [1, 2, 2.5, 5, 10].map((factor) => factor * power).find((value) => value >= rough) ?? rough;
   const start = Math.floor(min / step);
-  const end = Math.ceil(max / step);
+  const end = Math.max(Math.ceil(max / step), start + 1);
   return Array.from({ length: end - start + 1 }, (_, index) => (start + index) * step);
 }

@@ -35,12 +35,13 @@
 \begin{center}
   {\large \varUniversite}\\[3pt]
   {\normalsize \varEcole}\\[3pt]
-  {\small \textcolor{medicaMuted}{\varDepartement}}
+  \ifdefempty{\varDepartement}{}{{\small \textcolor{medicaMuted}{\varDepartement}}}
 
   \vspace{1.2cm}
 
   {\small\textcolor{medicaMuted}{\textsc{Rapport de projet}}}\\[2pt]
-  {\small\textcolor{medicaMuted}{\varDiplome{} --- \varFormation}}
+  {\small\textcolor{medicaMuted}{\varDiplome
+    \ifdefempty{\varDiplome}{}{\ifdefempty{\varFormation}{}{ --- }}\varFormation}}
 
   \vspace{0.9cm}
 
@@ -61,17 +62,21 @@
   \vspace{1.3cm}
 
   \begin{minipage}{0.44\textwidth}
-    \raggedright
+    \ifboolexpr{test {\ifdefempty{\varEncadrantAcademique}} and
+                test {\ifdefempty{\varEncadrantEntreprise}}}{\centering}{\raggedright}
     \textbf{Réalisé par}\\[4pt]
     \varAuteur
-  \end{minipage}
-  \hfill
-  \begin{minipage}{0.44\textwidth}
-    \raggedleft
-    \textbf{Encadré par}\\[4pt]
-    \varEncadrantAcademique\\
-    \varEncadrantEntreprise
-  \end{minipage}
+  \end{minipage}%
+  \ifboolexpr{test {\ifdefempty{\varEncadrantAcademique}} and
+              test {\ifdefempty{\varEncadrantEntreprise}}}{}{%
+    \hfill
+    \begin{minipage}{0.44\textwidth}
+      \raggedleft
+      \textbf{Encadré par}\\[4pt]
+      \varEncadrantAcademique
+      \ifdefempty{\varEncadrantAcademique}{}{\ifdefempty{\varEncadrantEntreprise}{}{\\}}%
+      \varEncadrantEntreprise
+    \end{minipage}}
 
   \vspace{0.9cm}
 
@@ -85,9 +90,10 @@
 \addcontentsline{toc}{chapter}{Remerciements}
 \markboth{Remerciements}{}
 
-Je tiens à remercier \varEncadrantAcademique, dont l'encadrement académique a
-structuré la conduite de ce travail, ainsi que \varEncadrantEntreprise, pour
-l'accompagnement quotidien au sein de \varEntreprise{} et la confiance accordée sur un
+Je tiens à remercier \ifdefempty{\varEncadrantAcademique}{mon encadrant académique}%
+{\varEncadrantAcademique}, dont l'encadrement a structuré la conduite de ce travail,
+ainsi que \ifdefempty{\varEncadrantEntreprise}{mon encadrant en entreprise}%
+{\varEncadrantEntreprise}, pour l'accompagnement quotidien au sein de \varEntreprise{} et la confiance accordée sur un
 sujet aussi transverse que le pilotage de l'adoption de l'intelligence artificielle.
 
 Mes remerciements vont également aux équipes métier qui ont accepté de décrire leurs

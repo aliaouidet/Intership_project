@@ -168,7 +168,8 @@ export default function Diagnostic() {
 
   const campaign = assessments?.[0];
   const campaignName = campaign?.campaign ?? campaign?.name;
-  const site = sites?.find((item) => item.id === campaign?.site_id)?.name ?? "Tous les sites";
+  // Sans droit de lecture sur les sites, on tait le nom plutôt que d'annoncer « Tous les sites ».
+  const site = campaign?.site_id ? sites?.find((item) => item.id === campaign.site_id)?.name : "Tous les sites";
   const axis = (code: string) => data?.dimensions.filter((item) => item.axis === code) ?? [];
 
   return (
