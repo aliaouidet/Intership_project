@@ -1,11 +1,11 @@
 /** M12 — Journal d'audit : lecture seule, une ligne par modification significative. */
 import { useMemo, useState } from "react";
 
-import { useAuditLog } from "../api/queries";
-import { IconShield } from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { Badge, Card, ErrorState, Loading } from "../components/ui";
-import { useAuth } from "../lib/auth";
+import { useAuditLog } from "@/features/admin/queries";
+import { IconShield } from "@/components/Icons";
+import { Page, PageHeader } from "@/app/Layout";
+import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
 
 const ACTION_LABELS: Record<string, string> = {
   create: "Création",

@@ -1,8 +1,77 @@
-/** Primitives d'interface partagees par les ecrans. */
+/** Primitives partagées par les écrans. */
 import type { ReactNode } from "react";
 
+import { errorMessage } from "@/api/client";
+import { STATUS_LABELS } from "@/lib/format";
 import { IconAlert } from "./Icons";
-import { errorMessage } from "../api/client";
+
+/** Bloc de page : un titre, un filet, aucun cadre. */
+export function Section({
+  title,
+  note,
+  action,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="section">
+      <header className="section-head">
+        <h2>{title}</h2>
+        {note && <p>{note}</p>}
+        {action && <div className="section-action">{action}</div>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** Chiffre de la ligne de synthèse. Le premier porte l'information principale. */
+export function Figure({
+  label,
+  value,
+  note,
+  alert = false,
+  children,
+}: {
+  label: string;
+  value: string;
+  note?: ReactNode;
+  alert?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="figure">
+      <dt>{label}</dt>
+      <dd>
+        <span className={alert ? "figure-value alert-text" : "figure-value"}>{value}</span>
+        {children}
+        {note && <span className="figure-note">{note}</span>}
+      </dd>
+    </div>
+  );
+}
+
+/** Statut d'un dossier. Seuls une attente ou un refus demandent de la couleur. */
+export function Status({ code }: { code: string }) {
+  const label = STATUS_LABELS[code] ?? code;
+  if (code === "en_attente" || code === "soumis") return <span className="badge badge-amber">{label}</span>;
+  if (code === "rejete" || code === "arrete") return <span className="alert-text">{label}</span>;
+  return <span>{label}</span>;
+}
+
+/** Barre de proportion ; la valeur est toujours écrite à côté. */
+export function Meter({ ratio }: { ratio: number }) {
+  const width = Math.max(0, Math.min(1, ratio)) * 100;
+  return (
+    <span className="bar-track" aria-hidden="true">
+      <span className="bar-fill" style={{ width: `${width}%` }} />
+    </span>
+  );
+}
 
 export function Card({
   title,
@@ -10,24 +79,21 @@ export function Card({
   action,
   children,
   dark = false,
-  headExtra,
 }: {
   title?: string;
   subtitle?: string;
   action?: ReactNode;
   children: ReactNode;
   dark?: boolean;
-  headExtra?: ReactNode;
 }) {
   return (
     <section className={dark ? "card card-dark" : "card"}>
-      {(title || action || headExtra) && (
+      {(title || action) && (
         <header className="card-head">
           <div>
-            {title && <div className="card-title">{title}</div>}
+            {title && <h2 className="card-title">{title}</h2>}
             {subtitle && <div className="card-sub">{subtitle}</div>}
           </div>
-          {headExtra}
           {action && <div className="card-link">{action}</div>}
         </header>
       )}
@@ -40,9 +106,9 @@ export function Badge({ tone = "badge-grey", children }: { tone?: string; childr
   return <span className={`badge ${tone}`}>{children}</span>;
 }
 
-export function Loading({ label = "Chargement..." }: { label?: string }) {
+export function Loading({ label = "Chargement" }: { label?: string }) {
   return (
-    <div className="state">
+    <div className="state" role="status">
       <div className="spinner" />
       {label}
     </div>
@@ -51,7 +117,7 @@ export function Loading({ label = "Chargement..." }: { label?: string }) {
 
 export function ErrorState({ error }: { error: unknown }) {
   return (
-    <div className="alert alert-red">
+    <div className="alert alert-red" role="alert">
       <IconAlert size={18} />
       <div>{errorMessage(error)}</div>
     </div>
@@ -59,24 +125,22 @@ export function ErrorState({ error }: { error: unknown }) {
 }
 
 export function EmptyState({ label }: { label: string }) {
-  return <div className="state">{label}</div>;
+  return <p className="empty">{label}</p>;
 }
 
-/** Barre de progression horizontale avec valeur a droite. */
+/** Barre horizontale libellée, valeur à droite. */
 export function BarRow({
   label,
   value,
   max,
   display,
   color = "var(--accent)",
-  valueColor,
 }: {
   label: string;
   value: number;
   max: number;
   display: string;
   color?: string;
-  valueColor?: string;
 }) {
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   return (
@@ -85,9 +149,7 @@ export function BarRow({
       <div className="bar-track">
         <div className="bar-fill" style={{ width: `${ratio * 100}%`, background: color }} />
       </div>
-      <div className="bar-value" style={{ color: valueColor ?? "var(--text)" }}>
-        {display}
-      </div>
+      <div className="bar-value">{display}</div>
     </div>
   );
 }

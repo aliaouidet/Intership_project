@@ -11,21 +11,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { errorMessage } from "../api/client";
-import {
-  useCreateOpportunity,
-  useDeleteOpportunity,
-  useDepartments,
-  useOpportunity,
-  useQuestionnaire,
-  useSites,
-  useUpdateOpportunity,
-} from "../api/queries";
-import type { Opportunity, QuestionnaireQuestion, QuestionnaireSection } from "../api/types";
-import { IconAlert, IconArrowLeft, IconCheck, IconTrash } from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { Card, ErrorState, Loading } from "../components/ui";
-import { useAuth } from "../lib/auth";
+import { errorMessage } from "@/api/client";
+import { useCreateOpportunity, useDeleteOpportunity, useOpportunity, useQuestionnaire, useUpdateOpportunity } from "@/features/opportunities/queries";
+import { useDepartments, useSites } from "@/features/admin/queries";
+import type { Opportunity, QuestionnaireQuestion, QuestionnaireSection } from "@/api/types";
+import { IconAlert, IconArrowLeft, IconCheck, IconTrash } from "@/components/Icons";
+import { Page, PageHeader } from "@/app/Layout";
+import { Card, ErrorState, Loading } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
 
 type FormValue = string | number | boolean | null;
 

@@ -1,219 +1,156 @@
-/**
- * M11 — Tableau de bord de département.
- *
- * Même écran pour un responsable et pour la Direction, mais pas le même contenu :
- * les agrégats sont calculés côté serveur sur le périmètre réel de l'utilisateur.
- */
-import { Link, useNavigate } from "react-router-dom";
+/** Vue d'un responsable : tout y est borné, côté serveur, à ses départements. */
+import { Link } from "react-router-dom";
 
-import { useDepartmentDashboard } from "../api/queries";
-import type { KpiCardData, KpiProgress } from "../api/types";
-import { IconPlus } from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { Badge, Card, ErrorState, Loading, StatTile } from "../components/ui";
-import { useAuth } from "../lib/auth";
-import {
-  STATUS_LABELS,
-  STATUS_TONES,
-  formatDate,
-  formatDecimal,
-  formatEuro,
-  formatNumber,
-  severityTone,
-} from "../lib/format";
+import type { KpiCardData } from "@/api/types";
+import { Page, PageHeader } from "@/app/Layout";
+import { IconPlus } from "@/components/Icons";
+import { EmptyState, ErrorState, Figure, Loading, Meter, Section, Status } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
+import { formatDate, formatEuro, formatNumber, formatPercent, severityLabel } from "@/lib/format";
+import { PhaseStrip } from "./PhaseStrip";
+import { useDepartmentDashboard } from "./queries";
 
-function formatKpi(kpi: KpiCardData): string {
-  if (kpi.unit === "EUR") return formatEuro(kpi.value);
-  if (kpi.unit === "%") return `${formatDecimal(kpi.value)} %`;
-  return formatNumber(kpi.value);
-}
-
-function KpiRow({ kpi }: { kpi: KpiProgress }) {
-  const progress = kpi.progress_percent ?? 0;
-  return (
-    <div className="bar-row">
-      <div className="bar-label">{kpi.name}</div>
-      <div className="bar-track">
-        <div
-          className="bar-fill"
-          style={{
-            width: `${Math.max(0, Math.min(100, progress))}%`,
-            background: progress >= 70 ? "var(--accent)" : progress >= 35 ? "#4FA383" : "var(--amber)",
-          }}
-        />
-      </div>
-      <div className="bar-value">{Math.round(progress)}%</div>
-    </div>
-  );
-}
+const display = (kpi: KpiCardData) =>
+  kpi.unit === "EUR" ? formatEuro(kpi.value) : kpi.unit === "%" ? formatPercent(kpi.value) : formatNumber(kpi.value);
 
 export default function DepartmentDashboard() {
-  const navigate = useNavigate();
-  const { can } = useAuth();
-  const { data, isLoading, error } = useDepartmentDashboard(can("dashboard.department"));
-
-  const perimeter = data?.scope.department_names.join(", ") || "Aucun département rattaché";
+  const { can, user } = useAuth();
+  const { data, isLoading, error } = useDepartmentDashboard();
+  const names = data?.scope.is_organization_wide
+    ? user?.organization.name
+    : data?.scope.department_names.join(", ") || "Aucun département rattaché";
 
   return (
     <>
       <PageHeader
-        title="Tableau de bord — Département"
-        subtitle={data ? `Périmètre : ${perimeter}` : "Chargement du périmètre..."}
+        title="Tableau de bord"
+        subtitle={names}
         actions={
-          can("opportunity.create") ? (
+          can("opportunity.create") && (
             <Link className="btn btn-primary" to="/opportunites/nouvelle">
               <IconPlus size={17} />
               Nouvelle opportunité
             </Link>
-          ) : undefined
+          )
         }
       />
       <Page>
-        {isLoading && <Loading label="Consolidation du périmètre..." />}
+        {isLoading && <Loading />}
         {error && <ErrorState error={error} />}
-
         {data && (
-          <div className="stack">
-            <div className="grid grid-kpi">
+          <>
+            <dl className="summary">
               {data.kpis.map((kpi) => (
-                <StatTile
+                <Figure
                   key={kpi.key}
                   label={kpi.label}
-                  value={formatKpi(kpi)}
-                  foot={kpi.hint ?? undefined}
-                  valueColor={
-                    kpi.tone === "positive"
-                      ? "var(--accent)"
-                      : kpi.tone === "negative"
-                        ? "var(--red)"
-                        : undefined
-                  }
+                  value={display(kpi)}
+                  note={kpi.key === "opportunities" ? undefined : kpi.hint}
+                  alert={kpi.tone === "negative" && kpi.value > 0}
                 />
               ))}
-            </div>
+            </dl>
 
-            <div className="grid grid-2">
-              <Card
-                title="Opportunités du périmètre"
-                subtitle="Classées par score de priorité"
-              >
-                {data.opportunities.length === 0 ? (
-                  <div className="state">Aucune opportunité sur ce périmètre.</div>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="data">
-                      <thead>
-                        <tr>
-                          <th>Opportunité</th>
-                          <th>Type IA</th>
-                          <th>Phase</th>
-                          <th>Score</th>
-                          <th>Statut</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.opportunities.map((row) => (
-                          <tr
-                            key={row.id}
-                            className="clickable"
-                            onClick={() => navigate(`/fiches/${row.id}`)}
-                          >
-                            <td style={{ fontWeight: 500 }}>
-                              {row.title}
-                              <div className="muted" style={{ fontSize: 12.5 }}>
-                                {row.code}
-                              </div>
-                            </td>
-                            <td className="muted">{row.ai_type_label ?? "Non qualifié"}</td>
-                            <td className="muted">{row.phase_label}</td>
-                            <td className="num">{Math.round(row.priority_score)}</td>
-                            <td>
-                              <Badge tone={STATUS_TONES[row.status] ?? "badge-grey"}>
-                                {STATUS_LABELS[row.status] ?? row.status}
-                              </Badge>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Card>
-
-              <Card title="Répartition par phase" subtitle="Funnel du périmètre">
-                {data.phases.map((phase) => {
-                  const max = Math.max(...data.phases.map((p) => p.count), 1);
-                  return (
-                    <div className="phase-row" key={phase.code}>
-                      <div className="phase-head">
-                        <span>{phase.label}</span>
-                        <b>{phase.count}</b>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className="bar-fill"
-                          style={{ width: `${(phase.count / max) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </Card>
-            </div>
-
-            <div className="grid grid-2-even">
-              <Card title="Projets en cours" subtitle="Avancement et prochaine gate">
-                {data.projects.length === 0 ? (
-                  <div className="state">Aucun projet sur ce périmètre.</div>
-                ) : (
-                  data.projects.map((project) => (
-                    <div className="bar-row" key={project.id}>
-                      <div className="bar-label">
-                        {project.name}
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          {project.phase_label}
-                          {project.next_gate_date && ` · gate ${formatDate(project.next_gate_date)}`}
-                        </div>
-                      </div>
-                      <div className="bar-track">
-                        <div className="bar-fill" style={{ width: `${project.progress}%` }} />
-                      </div>
-                      <div className="bar-value">{Math.round(project.progress)}%</div>
-                    </div>
-                  ))
-                )}
-              </Card>
-
-              <Card title="Risques du périmètre" subtitle="Classés par criticité">
-                {data.risks.length === 0 ? (
-                  <div className="state">Aucun risque déclaré.</div>
-                ) : (
-                  data.risks.map((risk) => (
-                    <div className="list-row" key={risk.id}>
-                      <span>
-                        {risk.title}
-                        <span className="muted" style={{ display: "block", fontSize: 12 }}>
-                          {risk.category ?? "non catégorisé"} · {risk.status}
+            <Section
+              title="Opportunités les mieux classées"
+              action={can("opportunity.read") && <Link to="/opportunites">Toutes les opportunités</Link>}
+            >
+              {data.opportunities.length === 0 ? (
+                <EmptyState label="Aucune opportunité pour l'instant. Déposez la première pour lancer son instruction." />
+              ) : (
+                <ul className="records">
+                  {data.opportunities.map((row) => (
+                    <li key={row.id}>
+                      <Link className="record" to={`/fiches/${row.id}`}>
+                        <span className="record-main">
+                          <strong>{row.title}</strong>
+                          <span>
+                            {row.ai_type_label ?? "Non qualifié"}, {row.phase_label.toLowerCase()}
+                          </span>
                         </span>
-                      </span>
-                      <Badge tone={severityTone(risk.score)}>{risk.score}</Badge>
-                    </div>
-                  ))
+                        <span className="record-status">
+                          <Status code={row.status} />
+                        </span>
+                        <span className="ranking-score" title="Score de priorité sur 100">
+                          {Math.round(row.priority_score)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
+            <div className="split split-even">
+              <Section title="Projets" action={can("project.read") && <Link to="/projets">Tous les projets</Link>}>
+                {data.projects.length === 0 ? (
+                  <EmptyState label="Aucun projet. Un projet s'ouvre quand le comité approuve une fiche." />
+                ) : (
+                  <ul className="records">
+                    {data.projects.map((project) => (
+                      <li key={project.id}>
+                        <Link className="record" to={`/projets/${project.id}`}>
+                          <span className="record-main">
+                            <strong>{project.name}</strong>
+                            <span>
+                              {project.phase_label}
+                              {project.next_gate_date && `, gate le ${formatDate(project.next_gate_date)}`}
+                            </span>
+                          </span>
+                          <span className="record-progress">
+                            {formatPercent(project.progress)}
+                            <Meter ratio={project.progress / 100} />
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-              </Card>
+              </Section>
+
+              <Section title="Risques les plus élevés" note="Probabilité × impact, sur 25">
+                {data.risks.length === 0 ? (
+                  <EmptyState label="Aucun risque déclaré." />
+                ) : (
+                  <ul className="records">
+                    {data.risks.map((risk) => (
+                      <li key={risk.id} className="record">
+                        <span className="record-main">
+                          <strong>{risk.title}</strong>
+                          <span className="capitalize">{risk.category ?? "Sans catégorie"}</span>
+                        </span>
+                        <span className={risk.score >= 16 ? "alert-text" : undefined}>
+                          {severityLabel(risk.severity)} ({risk.score})
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Section>
             </div>
+
+            <Section title="Avancement des dossiers">
+              <PhaseStrip phases={data.phases} />
+            </Section>
 
             {data.kpi_progress.length > 0 && (
-              <Card
-                title="KPI métier"
-                subtitle="Part de l'écart baseline vers cible déjà captée"
-              >
-                {data.kpi_progress.map((kpi) => (
-                  <KpiRow key={kpi.id} kpi={kpi} />
-                ))}
-              </Card>
+              <Section title="Indicateurs métier" note="Part du chemin parcouru entre le départ et la cible">
+                <ul className="records">
+                  {data.kpi_progress.map((kpi) => (
+                    <li key={kpi.id} className="record">
+                      <span className="record-main">
+                        <strong>{kpi.name}</strong>
+                      </span>
+                      <span className="record-progress">
+                        {formatPercent(kpi.progress_percent ?? 0)}
+                        <Meter ratio={(kpi.progress_percent ?? 0) / 100} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             )}
-          </div>
+          </>
         )}
       </Page>
     </>

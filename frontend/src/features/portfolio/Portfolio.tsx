@@ -2,19 +2,19 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { usePortfolio, useReference } from "../api/queries";
-import { IconTrend } from "../components/Icons";
-import PrioritizeDrawer from "../components/PrioritizeDrawer";
-import { Page, PageHeader } from "../components/Layout";
-import { Badge, Card, ErrorState, Loading } from "../components/ui";
-import { useAuth } from "../lib/auth";
+import { usePortfolio } from "@/features/portfolio/queries";
+import { useReference } from "@/features/opportunities/queries";
+import { IconTrend } from "@/components/Icons";
+import PrioritizeDrawer from "./PrioritizeDrawer";
+import { Page, PageHeader } from "@/app/Layout";
+import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
 import {
   STATUS_LABELS,
   STATUS_TONES,
-  aiTypeColor,
   formatEuro,
   severityTone,
-} from "../lib/format";
+} from "@/lib/format";
 
 type SortKey = "priority_score" | "expected_benefit_eur" | "risk_score" | "title";
 
@@ -215,15 +215,7 @@ export default function Portfolio() {
                         </div>
                       </td>
                       <td className="muted">{row.department_name ?? "-"}</td>
-                      <td>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                          <span
-                            className="legend-dot"
-                            style={{ background: aiTypeColor(row.ai_type) }}
-                          />
-                          {row.ai_type_label ?? "Non qualifié"}
-                        </span>
-                      </td>
+                      <td className="muted">{row.ai_type_label ?? "Non qualifié"}</td>
                       <td className="muted">{row.phase_label}</td>
                       <td className="muted">{formatEuro(row.expected_benefit_eur)}</td>
                       <td>

@@ -1,15 +1,16 @@
 /** Ecran 2 - Diagnostic AS-IS & Readiness. */
 import { useState } from "react";
 
-import { useAssessments, useReadiness, useSites } from "../api/queries";
-import type { DimensionScore, Readiness } from "../api/types";
-import { ReadinessGauge } from "../components/charts";
-import DiagnosticDrawer from "../components/DiagnosticDrawer";
-import { IconAlert, IconCheckSquare, IconDownload } from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { useAuth } from "../lib/auth";
-import { Badge, Card, ErrorState, Loading } from "../components/ui";
-import { formatDecimal, maturityColor } from "../lib/format";
+import { useAssessments, useReadiness } from "@/features/diagnostic/queries";
+import { useSites } from "@/features/admin/queries";
+import type { DimensionScore, Readiness } from "@/api/types";
+import { ReadinessGauge } from "./ReadinessGauge";
+import DiagnosticDrawer from "./DiagnosticDrawer";
+import { IconAlert, IconCheckSquare, IconDownload } from "@/components/Icons";
+import { Page, PageHeader } from "@/app/Layout";
+import { useAuth } from "@/features/auth/auth";
+import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+import { formatDecimal, maturityColor } from "@/lib/format";
 
 /**
  * Export du diagnostic au format CSV.
@@ -262,7 +263,7 @@ export default function Diagnostic() {
             <div className="grid grid-2-even">
               <Card
                 title="Readiness technique"
-                headExtra={
+                action={
                   <span className="card-link" style={{ color: "var(--muted)" }}>
                     moy. <b style={{ color: "var(--text)" }}>{formatDecimal(data.technical_average)}</b>/5
                   </span>
@@ -273,7 +274,7 @@ export default function Diagnostic() {
 
               <Card
                 title="Readiness métier & organisationnel"
-                headExtra={
+                action={
                   <span className="card-link" style={{ color: "var(--muted)" }}>
                     moy. <b style={{ color: "var(--text)" }}>{formatDecimal(data.business_average)}</b>/5
                   </span>

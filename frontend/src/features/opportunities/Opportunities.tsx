@@ -2,25 +2,19 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import {
-  useDeleteOpportunity,
-  useDepartments,
-  useDuplicates,
-  useOpportunities,
-  useReference,
-} from "../api/queries";
-import { errorMessage } from "../api/client";
-import { IconAlert, IconFilter, IconPencil, IconPlus, IconTrash } from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { Badge, Card, ErrorState, Loading } from "../components/ui";
-import { useAuth } from "../lib/auth";
+import { useDeleteOpportunity, useDuplicates, useOpportunities, useReference } from "@/features/opportunities/queries";
+import { useDepartments } from "@/features/admin/queries";
+import { errorMessage } from "@/api/client";
+import { IconAlert, IconFilter, IconPencil, IconPlus, IconTrash } from "@/components/Icons";
+import { Page, PageHeader } from "@/app/Layout";
+import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
 import {
   PHASE_LABELS,
   STATUS_LABELS,
   STATUS_TONES,
-  aiTypeColor,
   formatEuro,
-} from "../lib/format";
+} from "@/lib/format";
 
 export default function Opportunities() {
   const navigate = useNavigate();
@@ -152,15 +146,7 @@ export default function Opportunities() {
                         <td className="muted">{opportunity.code}</td>
                         <td style={{ fontWeight: 500 }}>{opportunity.title}</td>
                         <td className="muted">{opportunity.department_name ?? "-"}</td>
-                        <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                            <span
-                              className="legend-dot"
-                              style={{ background: aiTypeColor(opportunity.recommendation?.ai_type) }}
-                            />
-                            {opportunity.recommendation?.ai_type_label ?? "Non qualifié"}
-                          </span>
-                        </td>
+                        <td className="muted">{opportunity.recommendation?.ai_type_label ?? "Non qualifié"}</td>
                         <td className="muted">
                           {PHASE_LABELS[opportunity.phase] ?? opportunity.phase}
                         </td>

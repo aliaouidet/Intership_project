@@ -7,14 +7,14 @@
  */
 import { useState } from "react";
 
-import { errorMessage } from "../api/client";
-import { api } from "../api/client";
-import { useDepartments } from "../api/queries";
+import { errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useDepartments } from "@/features/admin/queries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconCheck, IconLayers, IconPlus } from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { Badge, Card, ErrorState, Loading } from "../components/ui";
-import { useAuth } from "../lib/auth";
+import { IconCheck, IconLayers, IconPlus } from "@/components/Icons";
+import { Page, PageHeader } from "@/app/Layout";
+import { Badge, Card, ErrorState, Loading } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
 
 interface Process {
   id: number;

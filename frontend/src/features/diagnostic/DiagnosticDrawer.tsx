@@ -11,12 +11,12 @@
  */
 import { useMemo, useState } from "react";
 
-import { errorMessage } from "../api/client";
-import { useAssessmentDetail, useSaveResponses } from "../api/queries";
-import type { AssessmentResponse } from "../api/types";
-import { useAuth } from "../lib/auth";
-import { IconAlert, IconCheck, IconLock } from "./Icons";
-import { ErrorState, Loading } from "./ui";
+import { errorMessage } from "@/api/client";
+import { useAssessmentDetail, useSaveResponses } from "@/features/diagnostic/queries";
+import type { AssessmentResponse } from "@/api/types";
+import { useAuth } from "@/features/auth/auth";
+import { IconAlert, IconCheck, IconLock } from "@/components/Icons";
+import { ErrorState, Loading } from "@/components/ui";
 
 /** Valeur locale d'une ligne en cours d'édition. */
 interface Draft {

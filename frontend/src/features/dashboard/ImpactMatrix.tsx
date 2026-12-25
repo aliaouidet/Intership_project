@@ -1,330 +1,187 @@
 /**
- * Graphiques du portefeuille.
+ * Matrice impact et faisabilité.
  *
- * Palette : imposee par la charte Medicacom (vert #157F5C, teal #1C6B7D, ambre #A66A16).
- * Le couple vert / teal reste sous le seuil de separation chromatique recommande, donc la
- * couleur n'est jamais le seul porteur d'identite : chaque bulle notable est etiquetee
- * directement, la legende est toujours affichee, et le type de solution est repris en
- * toutes lettres dans les tableaux.
+ * Chaque point porte son rang de priorité, celui de la liste voisine : le numéro
+ * identifie l'opportunité sans dépendre d'une couleur. Deux points qui se recouvrent
+ * sont écartés, et un trait relie alors le numéro à sa position exacte.
  */
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ReferenceLine,
-  ResponsiveContainer,
-  Scatter,
-  ScatterChart,
-  Tooltip,
-  XAxis,
-  YAxis,
-  ZAxis,
-} from "recharts";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
-import type { MatrixPoint } from "../api/types";
-import { aiTypeColor, formatEuro, formatPercent } from "../lib/format";
+import type { MatrixPoint } from "@/api/types";
+import { EmptyState } from "@/components/ui";
+import { formatEuro, plural } from "@/lib/format";
 
-const AXIS = { stroke: "#E1E8E4", tick: { fill: "#5E6F67", fontSize: 12 } };
+const HEIGHT = 440;
+const SIZE = 26;
+const PAD = 18;
+/** Marge haute et basse : les noms des zones s'y lisent sans être recouverts. */
+const PAD_Y = 42;
 
-/* ------------------------------------------------------ matrice impact x faisabilite */
-
-interface BubbleDatum extends MatrixPoint {
-  radius: number;
-  showLabel: boolean;
-  shortLabel: string[];
+interface Placed {
+  point: MatrixPoint;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
 }
 
-const STOPWORDS = new Set([
-  "de", "des", "du", "la", "le", "les", "un", "une", "et", "en", "sur", "pour",
-  "par", "au", "aux", "dans", "avec", "sans", "sa", "son", "ses",
-]);
-
-/** Reduit un titre a deux mots significatifs, assez courts pour tenir dans une bulle. */
-function shorten(title: string): string[] {
-  const words = title
-    .replace(/\s*[-–—]\s*/g, " ")
-    .replace(/[’']/g, " ")
-    .split(/\s+/)
-    .filter((word) => word.length > 1 && !STOPWORDS.has(word.toLowerCase()))
-    .slice(0, 2);
-  const clip = (value: string) => (value.length > 11 ? `${value.slice(0, 10)}.` : value);
-  return words.map(clip);
-}
-
-function BubbleTooltip({ active, payload }: { active?: boolean; payload?: { payload: BubbleDatum }[] }) {
-  if (!active || !payload?.length) return null;
-  const point = payload[0].payload;
-  return (
-    <div
-      style={{
-        background: "#fff",
-        border: "1px solid var(--border)",
-        borderRadius: 10,
-        padding: "10px 13px",
-        fontSize: 13,
-        maxWidth: 260,
-        boxShadow: "0 4px 14px rgba(16,35,28,0.09)",
-      }}
-    >
-      <div style={{ fontWeight: 600, marginBottom: 4 }}>{point.title}</div>
-      <div style={{ color: "var(--muted)" }}>{point.ai_type_label ?? "Non qualifié"}</div>
-      <div style={{ marginTop: 6 }}>
-        Impact métier <b>{point.impact}</b> · Faisabilité <b>{point.feasibility}</b>
-      </div>
-      <div>
-        Bénéfice attendu <b>{formatEuro(point.benefit)}</b>
-      </div>
-    </div>
-  );
-}
-
-export function ImpactMatrix({ points }: { points: MatrixPoint[] }) {
-  if (!points.length) return <div className="state">Aucune opportunité à positionner.</div>;
-
-  const benefits = points.map((p) => p.benefit);
-  const min = Math.min(...benefits);
-  const max = Math.max(...benefits);
-  const span = max - min || 1;
-
-  // Etiquetage direct selectif. On parcourt les opportunites du score de priorite le plus
-  // eleve au plus faible - ce sont celles que la direction doit pouvoir nommer d'un coup
-  // d'oeil - et on n'etiquette que celles assez eloignees des precedentes, pour qu'aucun
-  // libelle n'en recouvre un autre. Les autres restent identifiables au survol.
-  const MIN_GAP = 17; // en unites du repere 0-100, soit environ 60 px a l'ecran
-  const MAX_LABELS = 5;
-  const anchors: { impact: number; feasibility: number }[] = [];
-  const labelled = new Set<number>();
-
-  for (const point of [...points].sort((a, b) => b.priority_score - a.priority_score)) {
-    if (labelled.size >= MAX_LABELS) break;
-    const collides = anchors.some(
-      (a) => Math.hypot(a.impact - point.impact, a.feasibility - point.feasibility) < MIN_GAP,
-    );
-    if (collides) continue;
-    anchors.push({ impact: point.impact, feasibility: point.feasibility });
-    labelled.add(point.id);
+/** Écarte les points trop proches, pas à pas, sans sortir du cadre. */
+export function spread(points: Placed[], width: number, height: number, gap = SIZE + 3): Placed[] {
+  const placed = points.map((item) => ({ ...item }));
+  for (let round = 0; round < 160; round += 1) {
+    let moved = false;
+    for (let i = 0; i < placed.length; i += 1) {
+      for (let j = i + 1; j < placed.length; j += 1) {
+        const a = placed[i];
+        const b = placed[j];
+        const dx = b.left - a.left;
+        const dy = b.top - a.top;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= gap) continue;
+        moved = true;
+        // Deux points confondus partent dans une direction propre à leur rang.
+        const angle = distance > 0.01 ? Math.atan2(dy, dx) : (i * 2.4 + j) % (2 * Math.PI);
+        const push = (gap - distance) / 2 + 0.2;
+        a.left -= Math.cos(angle) * push;
+        a.top -= Math.sin(angle) * push;
+        b.left += Math.cos(angle) * push;
+        b.top += Math.sin(angle) * push;
+      }
+    }
+    for (const item of placed) {
+      item.left = Math.max(PAD, Math.min(width - PAD, item.left));
+      item.top = Math.max(PAD_Y, Math.min(height - PAD_Y, item.top));
+    }
+    if (!moved) break;
   }
+  return placed;
+}
 
-  const data: BubbleDatum[] = points
-    .map((p) => ({
-      ...p,
-      radius: 16 + ((p.benefit - min) / span) * 17,
-      showLabel: labelled.has(p.id),
-      shortLabel: shorten(p.title),
-    }))
-    // Les bulles etiquetees sont tracees en dernier : aucun libelle n'est recouvert.
-    .sort((a, b) => Number(a.showLabel) - Number(b.showLabel));
+/** L'axe commence à la dizaine sous la plus petite valeur, sans masquer le seuil de 50. */
+const axisStart = (values: number[]) => Math.max(0, Math.min(40, Math.floor((Math.min(...values) - 4) / 10) * 10));
+
+export function ImpactMatrix({
+  points: all,
+  active,
+  onActive,
+}: {
+  points: MatrixPoint[];
+  active: number | null;
+  onActive: (id: number | null) => void;
+}) {
+  // Un dossier jamais noté vaut 0 partout : le placer écraserait l'échelle des autres.
+  const points = useMemo(() => all.filter((p) => p.impact > 0 || p.feasibility > 0), [all]);
+  const unscored = all.length - points.length;
+  const frame = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!frame.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const fromX = axisStart(points.map((p) => p.feasibility));
+  const fromY = axisStart(points.map((p) => p.impact));
+  const scaleX = (value: number) => PAD + ((value - fromX) / (100 - fromX)) * (width - 2 * PAD);
+  const scaleY = (value: number) => HEIGHT - PAD_Y - ((value - fromY) / (100 - fromY)) * (HEIGHT - 2 * PAD_Y);
+
+  const placed = useMemo(
+    () =>
+      width === 0
+        ? []
+        : spread(
+            [...points]
+              .sort((a, b) => (a.priority_rank ?? 999) - (b.priority_rank ?? 999))
+              .map((point) => {
+                const x = scaleX(point.feasibility);
+                const y = scaleY(point.impact);
+                return { point, x, y, left: x, top: y };
+              }),
+            width,
+            HEIGHT,
+          ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [points, width],
+  );
+
+  if (!points.length) return <EmptyState label="Aucune opportunité à positionner." />;
+
+  const current = placed.find((item) => item.point.id === active);
+  const midX = scaleX(50);
+  const midY = scaleY(50);
 
   return (
-    <div>
-      <div style={{ display: "flex", gap: 10 }}>
-        <div className="axis-y" style={{ height: 420 }}>
-          Impact métier →
-        </div>
-        <div className="matrix" style={{ flex: 1, height: 420 }}>
-          <span className="matrix-label" style={{ top: 14, left: 16 }}>
-            Réfléchir
-          </span>
-          <span className="matrix-label prio" style={{ top: 14, right: 16 }}>
-            Prioritaire
-          </span>
-          <span className="matrix-label" style={{ bottom: 14, left: 16 }}>
-            Écarter
-          </span>
-          <span className="matrix-label" style={{ bottom: 14, right: 16 }}>
-            Quick win
-          </span>
-
-          <ResponsiveContainer width="100%" height="100%">
-            <ScatterChart margin={{ top: 34, right: 34, bottom: 34, left: 34 }}>
-              <CartesianGrid stroke="transparent" />
-              <XAxis
-                type="number"
-                dataKey="feasibility"
-                domain={[0, 100]}
-                hide
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                type="number"
-                dataKey="impact"
-                domain={[0, 100]}
-                hide
-                axisLine={false}
-                tickLine={false}
-              />
-              <ZAxis type="number" dataKey="radius" range={[80, 80]} />
-              <ReferenceLine x={50} stroke="#E1E8E4" strokeWidth={1} />
-              <ReferenceLine y={50} stroke="#E1E8E4" strokeWidth={1} />
-              <Tooltip content={<BubbleTooltip />} cursor={false} />
-              <Scatter
-                data={data}
-                isAnimationActive={false}
-                shape={(props: unknown) => {
-                  const { cx, cy, payload } = props as {
-                    cx: number;
-                    cy: number;
-                    payload: BubbleDatum;
-                  };
-                  const color = aiTypeColor(payload.ai_type);
-                  const r = payload.radius;
-                  return (
-                    <g>
-                      {/* Anneau blanc : separe les bulles qui se recouvrent */}
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={r}
-                        fill={color}
-                        fillOpacity={0.16}
-                        stroke="#FFFFFF"
-                        strokeWidth={3.2}
-                      />
-                      <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.6} />
-                      {payload.showLabel &&
-                        payload.shortLabel.map((line, index) => (
-                          <text
-                            key={line + index}
-                            x={cx}
-                            y={cy + (index - (payload.shortLabel.length - 1) / 2) * 12 + 4}
-                            textAnchor="middle"
-                            fontSize={10.8}
-                            fontWeight={600}
-                            fill="#16241E"
-                          >
-                            {line}
-                          </text>
-                        ))}
+    <figure className="matrix">
+      <div className="matrix-axis-y">Impact métier, de {fromY} à 100</div>
+      <div className="matrix-plot" ref={frame} style={{ height: HEIGHT }}>
+        {width > 0 && (
+          <>
+            <svg width={width} height={HEIGHT} aria-hidden="true">
+              <rect className="matrix-target" x={midX} y={0} width={width - midX} height={midY} />
+              <path className="matrix-rule" d={`M${midX} 0V${HEIGHT}M0 ${midY}H${width}`} />
+              {placed.map(
+                ({ point, x, y, left, top }) =>
+                  Math.hypot(left - x, top - y) > 5 && (
+                    <g key={point.id} className="matrix-leader">
+                      <path d={`M${x} ${y}L${left} ${top}`} />
+                      <circle cx={x} cy={y} r={2} />
                     </g>
-                  );
+                  ),
+              )}
+            </svg>
+            <span className="matrix-zone" style={{ right: 10, top: 8 }}>
+              À lancer en priorité
+            </span>
+            <span className="matrix-zone" style={{ left: 10, top: 8 }}>
+              À étudier
+            </span>
+            <span className="matrix-zone" style={{ right: 10, bottom: 8 }}>
+              Gain rapide
+            </span>
+            <span className="matrix-zone" style={{ left: 10, bottom: 8 }}>
+              À écarter
+            </span>
+            {placed.map(({ point, left, top }) => (
+              <Link
+                key={point.id}
+                to={`/fiches/${point.id}`}
+                className={point.id === active ? "matrix-point active" : "matrix-point"}
+                style={{ left, top }}
+                aria-label={`${point.title}, impact ${point.impact}, faisabilité ${point.feasibility}`}
+                onMouseEnter={() => onActive(point.id)}
+                onMouseLeave={() => onActive(null)}
+                onFocus={() => onActive(point.id)}
+                onBlur={() => onActive(null)}
+              >
+                {point.priority_rank ?? "·"}
+              </Link>
+            ))}
+            {current && (
+              <div
+                className="matrix-tip"
+                style={{
+                  left: Math.max(8, Math.min(width - 248, current.left - 120)),
+                  ...(current.top > 150 ? { bottom: HEIGHT - current.top + 20 } : { top: current.top + 20 }),
                 }}
-              />
-            </ScatterChart>
-          </ResponsiveContainer>
-        </div>
+              >
+                <strong>{current.point.title}</strong>
+                Impact {current.point.impact}, faisabilité {current.point.feasibility}
+                <br />
+                Bénéfice attendu {formatEuro(current.point.benefit)}
+                <br />
+                {current.point.ai_type_label ?? "Non qualifié"}
+              </div>
+            )}
+          </>
+        )}
       </div>
-      <div className="axis-x">Faisabilité technique →</div>
-    </div>
-  );
-}
-
-export function MatrixLegend({ points }: { points: MatrixPoint[] }) {
-  const seen = new Map<string, string>();
-  points.forEach((p) => {
-    if (p.ai_type && p.ai_type_label && !seen.has(p.ai_type)) seen.set(p.ai_type, p.ai_type_label);
-  });
-  const entries = [...seen.entries()];
-  return (
-    <div className="legend">
-      {entries.map(([code, label]) => (
-        <span className="legend-item" key={code}>
-          <span className="legend-dot" style={{ background: aiTypeColor(code) }} />
-          {label}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------- jauge readiness */
-
-export function ReadinessGauge({ score, max = 100 }: { score: number; max?: number }) {
-  const size = 212;
-  const stroke = 15;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const ratio = Math.max(0, Math.min(1, score / max));
-
-  return (
-    <div className="gauge-wrap">
-      <svg width={size} height={size} role="img" aria-label={`Readiness ${Math.round(score)} sur ${max}`}>
-        <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="#24493B"
-            strokeWidth={stroke}
-          />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="#1E9C72"
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={`${circumference * ratio} ${circumference}`}
-          />
-        </g>
-        <text x="50%" y="48%" textAnchor="middle" className="gauge-value">
-          {Math.round(score)}
-        </text>
-        <text x="50%" y="62%" textAnchor="middle" className="gauge-unit">
-          / {max}
-        </text>
-      </svg>
-    </div>
-  );
-}
-
-/* ---------------------------------------------------------- valeur par departement */
-
-export function DepartmentValueChart({
-  data,
-}: {
-  data: { department: string; annual_benefit_eur: number; tco_eur: number }[];
-}) {
-  if (!data.length) return <div className="state">Aucun business case chiffré.</div>;
-  return (
-    <ResponsiveContainer width="100%" height={Math.max(220, data.length * 46)}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 58, bottom: 4, left: 4 }}>
-        <CartesianGrid horizontal={false} stroke="#EEF3F0" />
-        <XAxis type="number" tickFormatter={(v: number) => formatEuro(v)} {...AXIS} />
-        <YAxis type="category" dataKey="department" width={156} {...AXIS} />
-        <Tooltip
-          cursor={{ fill: "rgba(21,127,92,0.05)" }}
-          formatter={(value: number) => [formatEuro(value), "Gains annuels"]}
-          contentStyle={{ borderRadius: 10, border: "1px solid #E1E8E4", fontSize: 13 }}
-        />
-        <Bar dataKey="annual_benefit_eur" radius={[0, 4, 4, 0]} barSize={16} fill="#157F5C" />
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
-/* --------------------------------------------------------- classement ROI par projet */
-
-export function RoiRankingChart({
-  data,
-}: {
-  data: { title: string; roi_percent: number }[];
-}) {
-  if (!data.length) return <div className="state">Aucun projet chiffré.</div>;
-  const rows = data.slice(0, 8).map((d) => ({
-    ...d,
-    short: d.title.length > 26 ? `${d.title.slice(0, 25)}…` : d.title,
-  }));
-  return (
-    <ResponsiveContainer width="100%" height={Math.max(220, rows.length * 42)}>
-      <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 52, bottom: 4, left: 4 }}>
-        <CartesianGrid horizontal={false} stroke="#EEF3F0" />
-        <XAxis type="number" tickFormatter={(v: number) => formatPercent(v)} {...AXIS} />
-        <YAxis type="category" dataKey="short" width={212} {...AXIS} />
-        <Tooltip
-          cursor={{ fill: "rgba(21,127,92,0.05)" }}
-          formatter={(value: number) => [formatPercent(value, 1), "ROI 3 ans"]}
-          contentStyle={{ borderRadius: 10, border: "1px solid #E1E8E4", fontSize: 13 }}
-        />
-        <Bar dataKey="roi_percent" radius={[0, 4, 4, 0]} barSize={15}>
-          {rows.map((row) => (
-            <Cell key={row.title} fill={row.roi_percent >= 100 ? "#157F5C" : "#1C6B7D"} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+      <figcaption className="matrix-axis-x">
+        Faisabilité technique, de {fromX} à 100. Les traits marquent le seuil de 50.
+        {unscored > 0 && ` ${plural(unscored, "dossier")} à noter avant de figurer ici.`}
+      </figcaption>
+    </figure>
   );
 }

@@ -1,0 +1,49 @@
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: #fafbf9;
+  --surface: #ffffff;
+  --sunken: #f0f3f0;
+  --border: #dde4df;
+  --border-strong: #b9c6bf;
+
+  /* texte */
+  --text: #16241e;
+  --muted: #54655c;
+
+  /* menu */
+  --sidebar: #10231c;
+  --sidebar-hover: #1a362b;
+  --sidebar-text: #c3d3ca;
+  --sidebar-muted: #8ba79a;
+
+  /* identité et états */
+  --accent: #157f5c;
+  --accent-dark: #0f5e44;
+  --accent-soft: #e6f1eb;
+  --amber: #8a5510;
+  --amber-soft: #f9eed9;
+  --red: #a83232;
+  --red-soft: #f8e7e6;
+  --teal: #1c6b7d;
+  --teal-soft: #e3eef1;
+
+  /* échelle typographique : six tailles, pas une de plus */
+  --text-12: 0.75rem;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-28: 1.75rem;
+  --text-40: 2.5rem;
+
+  --serif: "Fraunces Variable", Georgia, serif;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+
+  /* rayons */
+  --r-sm: 5px;
+  --r-md: 6px;
+  --r-lg: 8px;
+
+  --gutter: clamp(16px, 3.2vw, 44px);
+}

@@ -12,11 +12,12 @@
  */
 import { useMemo, useState } from "react";
 
-import { errorMessage } from "../api/client";
-import { usePrioritize, useReference } from "../api/queries";
-import type { PortfolioRow, PrioritizedItem } from "../api/types";
-import { IconAlert, IconArrowUp, IconTrend } from "./Icons";
-import { ErrorState } from "./ui";
+import { errorMessage } from "@/api/client";
+import { usePrioritize } from "@/features/portfolio/queries";
+import { useReference } from "@/features/opportunities/queries";
+import type { PortfolioRow, PrioritizedItem } from "@/api/types";
+import { IconAlert, IconArrowUp, IconTrend } from "@/components/Icons";
+import { ErrorState } from "@/components/ui";
 
 const CRITERIA: { key: string; label: string; help: string }[] = [
   { key: "impact_business", label: "Impact métier", help: "Bénéfice opérationnel attendu" },

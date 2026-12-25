@@ -1,26 +1,70 @@
 /**
- * Routage applicatif.
- *
- * Chaque route métier est gardée par la permission qu'exige son écran. Cette garde est
- * un confort d'usage : elle affiche un message clair au lieu d'une cascade d'erreurs
- * réseau. L'autorisation qui compte reste celle du backend, appliquée à chaque appel.
+ * Routage. Chaque écran se charge à la demande et porte la permission qu'il exige :
+ * confort d'usage seulement, l'autorisation qui compte est celle du backend.
  */
+import { Suspense, lazy } from "react";
+import type { ComponentType } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
-import { Layout } from "./components/Layout";
-import { RequireAuth, RequirePermission } from "./lib/auth";
-import Administration from "./pages/Administration";
-import Architecture from "./pages/Architecture";
-import AuditLog from "./pages/AuditLog";
-import Diagnostic from "./pages/Diagnostic";
-import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Opportunities from "./pages/Opportunities";
-import OpportunityForm from "./pages/OpportunityForm";
-import Portfolio from "./pages/Portfolio";
-import ProjectSheet from "./pages/ProjectSheet";
-import Sheets from "./pages/Sheets";
-import Value from "./pages/Value";
+import { Loading } from "@/components/ui";
+import { RequireAuth, RequirePermission } from "@/features/auth/auth";
+import Login from "@/features/auth/Login";
+import { Layout } from "./Layout";
+
+const Home = lazy(() => import("@/features/dashboard/Home"));
+
+const SCREENS: { path: string; permissions: string[]; Screen: ComponentType }[] = [
+  { path: "diagnostic", permissions: ["diagnostic.read"],
+    Screen: lazy(() => import("@/features/diagnostic/Diagnostic")) },
+  { path: "opportunites", permissions: ["opportunity.read"],
+    Screen: lazy(() => import("@/features/opportunities/Opportunities")) },
+  { path: "opportunites/nouvelle", permissions: ["opportunity.create"],
+    Screen: lazy(() => import("@/features/opportunities/OpportunityForm")) },
+  { path: "opportunites/:id/modifier", permissions: ["opportunity.update"],
+    Screen: lazy(() => import("@/features/opportunities/OpportunityForm")) },
+  { path: "architecture", permissions: ["architecture.read", "data.read"],
+    Screen: lazy(() => import("@/features/architecture/Architecture")) },
+  { path: "portefeuille", permissions: ["portfolio.read"],
+    Screen: lazy(() => import("@/features/portfolio/Portfolio")) },
+  { path: "fiches", permissions: ["sheet.read"],
+    Screen: lazy(() => import("@/features/sheets/Sheets")) },
+  { path: "fiches/:id", permissions: ["sheet.read"],
+    Screen: lazy(() => import("@/features/sheets/ProjectSheet")) },
+  { path: "projets", permissions: ["project.read"],
+    Screen: lazy(() => import("@/features/projects/Projects")) },
+  { path: "projets/:id", permissions: ["project.read"],
+    Screen: lazy(() => import("@/features/projects/ProjectDetail")) },
+  { path: "valeur", permissions: ["finance.read"],
+    Screen: lazy(() => import("@/features/value/Value")) },
+  { path: "administration", permissions: ["admin.access", "user.read", "role.read"],
+    Screen: lazy(() => import("@/features/admin/Administration")) },
+  { path: "audit", permissions: ["audit.read"],
+    Screen: lazy(() => import("@/features/admin/AuditLog")) },
+];
+
+function Screens() {
+  return (
+    <Layout>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route index element={<Home />} />
+          {SCREENS.map(({ path, permissions, Screen }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <RequirePermission anyOf={permissions}>
+                  <Screen />
+                </RequirePermission>
+              }
+            />
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </Layout>
+  );
+}
 
 export default function App() {
   return (
@@ -30,102 +74,7 @@ export default function App() {
         path="/*"
         element={
           <RequireAuth>
-            <Layout>
-              <Routes>
-                <Route index element={<Home />} />
-
-                <Route
-                  path="diagnostic"
-                  element={
-                    <RequirePermission permission="diagnostic.read">
-                      <Diagnostic />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="opportunites"
-                  element={
-                    <RequirePermission permission="opportunity.read">
-                      <Opportunities />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="opportunites/nouvelle"
-                  element={
-                    <RequirePermission permission="opportunity.create">
-                      <OpportunityForm />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="opportunites/:id/modifier"
-                  element={
-                    <RequirePermission permission="opportunity.update">
-                      <OpportunityForm />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="architecture"
-                  element={
-                    <RequirePermission anyOf={["architecture.read", "data.read"]}>
-                      <Architecture />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="portefeuille"
-                  element={
-                    <RequirePermission permission="portfolio.read">
-                      <Portfolio />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="fiches"
-                  element={
-                    <RequirePermission permission="sheet.read">
-                      <Sheets />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="fiches/:id"
-                  element={
-                    <RequirePermission permission="sheet.read">
-                      <ProjectSheet />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="valeur"
-                  element={
-                    <RequirePermission permission="finance.read">
-                      <Value />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="administration"
-                  element={
-                    <RequirePermission anyOf={["admin.access", "user.read", "role.read"]}>
-                      <Administration />
-                    </RequirePermission>
-                  }
-                />
-                <Route
-                  path="audit"
-                  element={
-                    <RequirePermission permission="audit.read">
-                      <AuditLog />
-                    </RequirePermission>
-                  }
-                />
-
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Layout>
+            <Screens />
           </RequireAuth>
         }
       />

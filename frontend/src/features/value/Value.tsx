@@ -1,12 +1,11 @@
 /** Ecran 6 - Valeur & ROI : KPI avant/apres, ROI, payback, impact P&L. */
 import { useNavigate } from "react-router-dom";
 
-import { useValueDashboard } from "../api/queries";
-import type { KpiProgress } from "../api/types";
-import { DepartmentValueChart, RoiRankingChart } from "../components/charts";
-import { Page, PageHeader } from "../components/Layout";
-import { Card, ErrorState, Loading, StatTile } from "../components/ui";
-import { formatDecimal, formatEuro, formatPercent } from "../lib/format";
+import { useValueDashboard } from "@/features/value/queries";
+import type { KpiProgress } from "@/api/types";
+import { Page, PageHeader } from "@/app/Layout";
+import { BarRow, Card, ErrorState, Loading, StatTile } from "@/components/ui";
+import { formatDecimal, formatEuro, formatPercent } from "@/lib/format";
 
 function KpiBeforeAfter({ kpi }: { kpi: KpiProgress }) {
   const baseline = kpi.baseline_value ?? 0;
@@ -98,11 +97,27 @@ export default function Value() {
                 title="Gains annuels par département"
                 subtitle="Répartition de la valeur attendue"
               >
-                <DepartmentValueChart data={data.by_department} />
+                {data.by_department.map((row) => (
+                  <BarRow
+                    key={row.department}
+                    label={row.department}
+                    value={row.annual_benefit_eur}
+                    max={data.by_department[0].annual_benefit_eur}
+                    display={formatEuro(row.annual_benefit_eur)}
+                  />
+                ))}
               </Card>
 
               <Card title="Classement ROI par projet" subtitle="Horizon 3 ans, huit premiers">
-                <RoiRankingChart data={data.roi_ranking} />
+                {data.roi_ranking.slice(0, 8).map((row) => (
+                  <BarRow
+                    key={row.id}
+                    label={row.title}
+                    value={row.roi_percent}
+                    max={data.roi_ranking[0].roi_percent}
+                    display={formatPercent(row.roi_percent)}
+                  />
+                ))}
               </Card>
             </div>
 

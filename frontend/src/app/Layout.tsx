@@ -1,250 +1,169 @@
-/**
- * Coquille applicative : sidebar sombre fixe, topbar, zone de contenu scrollable.
- *
- * La navigation est construite à partir des permissions renvoyées par `/auth/me`.
- * Une entrée n'apparaît que si son écran est réellement accessible, ce qui évite de
- * proposer un lien qui mènerait à un refus du backend.
- */
-import { useState } from "react";
+/** Coquille : menu fixe sur grand écran, tiroir en dessous de 1024 px. */
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 
-import { useDashboard, useDepartmentDashboard } from "../api/queries";
-import { useAuth } from "../lib/auth";
-import { formatDate, initials } from "../lib/format";
-import {
-  IconChart,
-  IconCheckSquare,
-  IconCross,
-  IconDashboard,
-  IconFile,
-  IconLayers,
-  IconLogout,
-  IconPie,
-  IconPulse,
-  IconSettings,
-  IconShield,
-} from "./Icons";
+import { Dialog } from "@/components/Dialog";
+import { IconBell, IconCross, IconLogout, IconMenu } from "@/components/Icons";
+import { useAuth } from "@/features/auth/auth";
+import { NotificationPanel } from "@/features/notifications/NotificationPanel";
+import { useNotifications } from "@/features/notifications/queries";
+import { formatDate } from "@/lib/format";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { NAVIGATION } from "./navigation";
 
-interface NavEntry {
-  to: string;
-  label: string;
-  icon: typeof IconDashboard;
-  end?: boolean;
-  /** Permission requise pour voir l'entrée. */
-  permission?: string;
-  /** Au moins une de ces permissions suffit. */
-  anyOf?: string[];
-  section?: string;
-}
-
-const NAV: NavEntry[] = [
-  { to: "/", label: "Tableau de bord", icon: IconDashboard, end: true,
-    anyOf: ["dashboard.direction", "dashboard.department"] },
-  { to: "/diagnostic", label: "Diagnostic & Readiness", icon: IconPulse, permission: "diagnostic.read" },
-  { to: "/opportunites", label: "Opportunités", icon: IconCheckSquare, permission: "opportunity.read" },
-  { to: "/architecture", label: "Architecture & données", icon: IconLayers,
-    anyOf: ["architecture.manage", "data.manage"] },
-  { to: "/portefeuille", label: "Portefeuille IA", icon: IconChart, permission: "portfolio.read" },
-  { to: "/fiches", label: "Fiches projet", icon: IconFile, permission: "sheet.read" },
-  { to: "/valeur", label: "Valeur & ROI", icon: IconPie, permission: "finance.read" },
-  { to: "/administration", label: "Administration", icon: IconSettings, section: "Organisation",
-    anyOf: ["admin.access", "user.read", "role.read"] },
-  { to: "/audit", label: "Journal d'audit", icon: IconShield, section: "Organisation",
-    permission: "audit.read" },
-];
-
-function Sidebar() {
-  const { user, logout, can, canAny, isOrganizationWide } = useAuth();
-
-  // Le bandeau de readiness n'est chargé que si l'utilisateur a droit au diagnostic.
-  const canSeeDirection = can("dashboard.direction");
-  const { data: direction } = useDashboard(canSeeDirection);
-  const { data: department } = useDepartmentDashboard(!canSeeDirection && can("dashboard.department"));
-  const readiness = direction?.readiness_global ?? null;
-
-  const visible = NAV.filter((entry) => {
-    if (entry.permission) return can(entry.permission);
-    if (entry.anyOf) return canAny(...entry.anyOf);
-    return true;
-  });
-
-  const principal = visible.filter((entry) => !entry.section);
-  const organisation = visible.filter((entry) => entry.section === "Organisation");
-
-  const scopeLabel = isOrganizationWide
-    ? user?.organization.name
-    : user?.departments.map((d) => d.name).join(", ") || "Périmètre restreint";
-
+function Brand() {
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-mark">
-          <IconCross size={22} />
-        </div>
-        <div>
-          <div className="brand-name">{user?.organization.name ?? "Medicacom"}</div>
-          <div className="brand-sub">AOI Transformation</div>
-        </div>
-      </div>
-
-      <nav className="nav">
-        {principal.map(({ to, label, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) => (isActive ? "nav-item active" : "nav-item")}
-          >
-            <Icon size={19} />
-            {label}
-          </NavLink>
-        ))}
-
-        {organisation.length > 0 && (
-          <>
-            <div className="nav-section">Organisation</div>
-            {organisation.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) => (isActive ? "nav-item active" : "nav-item")}
-              >
-                <Icon size={19} />
-                {label}
-              </NavLink>
-            ))}
-          </>
-        )}
-      </nav>
-
-      <div className="sidebar-footer">
-        {readiness !== null && (
-          <div className="readiness-chip">
-            <div className="readiness-chip-label">Readiness global</div>
-            <div className="readiness-chip-value">
-              {Math.round(readiness)} <span>/100</span>
-            </div>
-            <div className="readiness-chip-bar">
-              <i style={{ width: `${Math.max(0, Math.min(100, readiness))}%` }} />
-            </div>
-          </div>
-        )}
-
-        {!canSeeDirection && department && (
-          <div className="readiness-chip">
-            <div className="readiness-chip-label">Périmètre</div>
-            <div className="readiness-chip-value" style={{ fontSize: 17, lineHeight: 1.35 }}>
-              {/* Enumerer les huit departements d'une organisation n'apprend rien :
-                  on ne detaille que lorsque le perimetre est reellement restreint. */}
-              {department.scope.is_organization_wide
-                ? (user?.organization.name ?? "Toute l'organisation")
-                : department.scope.department_names.join(", ") || "Non rattaché"}
-            </div>
-            {!department.scope.is_organization_wide && (
-              <div className="readiness-chip-label" style={{ marginTop: 6 }}>
-                {department.scope.department_names.length} département
-                {department.scope.department_names.length > 1 ? "s" : ""}
-              </div>
-            )}
-          </div>
-        )}
-
-        {user && (
-          <div className="user-block">
-            <div className="avatar">{initials(user.full_name)}</div>
-            <div style={{ minWidth: 0 }}>
-              <div className="user-name">{user.full_name}</div>
-              <div className="user-role" title={scopeLabel ?? undefined}>
-                {user.primary_role?.label ?? user.job_title ?? "Utilisateur"}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="logout"
-              onClick={logout}
-              style={{ marginLeft: "auto" }}
-              aria-label="Se déconnecter"
-              title="Se déconnecter"
-            >
-              <IconLogout size={18} />
-            </button>
-          </div>
-        )}
-      </div>
-    </aside>
+    <Link to="/" className="brand">
+      <span className="brand-mark">
+        <IconCross size={18} />
+      </span>
+      Medicacom AOI
+    </Link>
   );
 }
 
-/** Pastille d'identité affichée dans la topbar, avec le détail des droits au clic. */
-export function ProfileChip() {
-  const { user, isReadOnly } = useAuth();
-  const [open, setOpen] = useState(false);
-  if (!user) return null;
-
-  const scope = user.scope.is_organization_wide
-    ? user.organization.name
-    : user.departments.map((d) => d.name).join(", ") || "Aucun rattachement";
+function Menu({ unread, onNotifications }: { unread: number; onNotifications: () => void }) {
+  const { canAny } = useAuth();
+  const groups = NAVIGATION.map((group) => ({
+    ...group,
+    entries: group.entries.filter((entry) => canAny(...entry.permissions)),
+  })).filter((group) => group.entries.length > 0);
 
   return (
-    <div className="profile">
-      <button type="button" className="profile-trigger" onClick={() => setOpen((v) => !v)}>
-        <span className="avatar avatar-sm">{initials(user.full_name)}</span>
-        <span className="profile-text">
-          <span className="profile-name">{user.full_name}</span>
-          <span className="profile-role">
-            {user.primary_role?.label ?? "Utilisateur"} · {scope}
-          </span>
-        </span>
+    <nav className="nav" aria-label="Navigation principale">
+      <button type="button" className="nav-item" onClick={onNotifications}>
+        <IconBell size={18} />
+        Notifications
+        {unread > 0 && <span className="nav-count">{unread}</span>}
       </button>
+      {groups.map((group) => (
+        <div key={group.title} className="nav-group">
+          <div className="nav-title">{group.title}</div>
+          {group.entries.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} end={to === "/"} className="nav-item">
+              <Icon size={18} />
+              {label}
+            </NavLink>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
 
-      {open && (
-        <>
-          <div className="profile-backdrop" onClick={() => setOpen(false)} />
-          <div className="profile-menu" role="dialog" aria-label="Mon profil">
-            <div className="profile-menu-head">
-              <div style={{ fontWeight: 600 }}>{user.full_name}</div>
-              <div className="muted" style={{ fontSize: 12.5 }}>
-                {user.email}
-              </div>
-            </div>
+function Account({ onProfile }: { onProfile: () => void }) {
+  const { user, logout } = useAuth();
+  if (!user) return null;
+  return (
+    <div className="account">
+      <button type="button" className="account-name" onClick={onProfile}>
+        {user.full_name}
+        <span>{user.primary_role?.label ?? user.job_title ?? "Sans rôle"}</span>
+      </button>
+      <button type="button" className="icon-button" onClick={() => void logout()} aria-label="Se déconnecter">
+        <IconLogout size={18} />
+      </button>
+    </div>
+  );
+}
 
-            <dl className="profile-grid">
-              <dt>Organisation</dt>
-              <dd>{user.organization.name}</dd>
-
-              <dt>Rôle{user.roles.length > 1 ? "s" : ""}</dt>
-              <dd>{user.roles.map((r) => r.label).join(", ") || "Aucun"}</dd>
-
-              <dt>Périmètre</dt>
-              <dd>
-                {user.scope.level_label}
-                {isReadOnly && <span className="badge badge-grey" style={{ marginLeft: 8 }}>Lecture seule</span>}
-              </dd>
-
-              <dt>Département{user.departments.length > 1 ? "s" : ""}</dt>
-              <dd>{user.departments.map((d) => d.name).join(", ") || "—"}</dd>
-
-              <dt>Site{user.sites.length > 1 ? "s" : ""}</dt>
-              <dd>{user.sites.map((s) => s.name).join(", ") || "—"}</dd>
-
-              <dt>Dernière connexion</dt>
-              <dd>{formatDate(user.last_login_at)}</dd>
-            </dl>
-
-            <div className="profile-perms">
-              <div className="profile-perms-title">
-                Permissions actives ({user.permissions.length})
-              </div>
-              <div className="profile-perms-list">
-                {user.permissions.map((code) => (
-                  <code key={code}>{code}</code>
-                ))}
-              </div>
-            </div>
+function Profile({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  if (!user) return null;
+  const list = (items: { name: string }[]) => items.map((item) => item.name).join(", ");
+  const facts: [string, string][] = [
+    ["Adresse e-mail", user.email],
+    ["Organisation", user.organization.name],
+    [user.roles.length > 1 ? "Rôles" : "Rôle", user.roles.map((role) => role.label).join(", ") || "Aucun"],
+    ["Périmètre", user.scope.level_label],
+    ["Départements", list(user.departments) || "Aucun rattachement"],
+    ["Sites", list(user.sites) || "Aucun rattachement"],
+    ["Dernière connexion", formatDate(user.last_login_at)],
+  ];
+  return (
+    <Dialog title={user.full_name} onClose={onClose}>
+      <dl className="facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
           </div>
-        </>
+        ))}
+      </dl>
+      <details className="disclosure">
+        <summary>{user.permissions.length} permissions actives</summary>
+        <p className="code-list">{user.permissions.join(", ")}</p>
+      </details>
+    </Dialog>
+  );
+}
+
+type Panel = "menu" | "profile" | "notifications" | null;
+
+export function Layout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const [panel, setPanel] = useState<Panel>(null);
+  const { data: notifications } = useNotifications();
+  const unread = notifications?.filter((item) => !item.is_read).length ?? 0;
+
+  // Au changement de page : haut de page, panneaux fermés, focus dans le contenu.
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef(pathname);
+  useEffect(() => {
+    if (previous.current === pathname) return;
+    previous.current = pathname;
+    setPanel(null);
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [pathname]);
+
+  const menu = (
+    <>
+      <Menu unread={unread} onNotifications={() => setPanel("notifications")} />
+      <Account onProfile={() => setPanel("profile")} />
+    </>
+  );
+
+  return (
+    <div className="app">
+      <a className="skip-link" href="#contenu">
+        Aller au contenu
+      </a>
+      {wide ? (
+        <aside className="sidebar">
+          <Brand />
+          {menu}
+        </aside>
+      ) : (
+        <header className="mobile-bar">
+          <button type="button" className="icon-button" onClick={() => setPanel("menu")} aria-label="Ouvrir le menu">
+            <IconMenu size={22} />
+          </button>
+          <Brand />
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setPanel("notifications")}
+            aria-label={unread > 0 ? `Notifications, ${unread} non lues` : "Notifications"}
+          >
+            <IconBell size={20} />
+            {unread > 0 && <span className="nav-count">{unread}</span>}
+          </button>
+        </header>
       )}
+      <main id="contenu" className="main" ref={main} tabIndex={-1}>
+        {children}
+      </main>
+
+      {panel === "menu" && !wide && (
+        <Dialog title="Menu" placement="left" onClose={() => setPanel(null)}>
+          {menu}
+        </Dialog>
+      )}
+      {panel === "profile" && <Profile onClose={() => setPanel(null)} />}
+      {panel === "notifications" && <NotificationPanel onClose={() => setPanel(null)} />}
     </div>
   );
 }
@@ -255,32 +174,23 @@ export function PageHeader({
   actions,
   leading,
 }: {
-  title: ReactNode;
+  title: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
   leading?: ReactNode;
 }) {
+  useEffect(() => {
+    document.title = `${title} | Medicacom AOI`;
+  }, [title]);
   return (
-    <header className="topbar">
+    <header className="page-head">
       {leading}
-      <div>
+      <div className="page-title">
         <h1>{title}</h1>
-        {subtitle && <div className="topbar-sub">{subtitle}</div>}
+        {subtitle && <p>{subtitle}</p>}
       </div>
-      <div className="topbar-actions">
-        {actions}
-        <ProfileChip />
-      </div>
+      {actions && <div className="page-actions">{actions}</div>}
     </header>
-  );
-}
-
-export function Layout({ children }: { children: ReactNode }) {
-  return (
-    <div className="app">
-      <Sidebar />
-      <div className="main">{children}</div>
-    </div>
   );
 }
 

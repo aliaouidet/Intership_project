@@ -8,14 +8,14 @@
  */
 import { Navigate } from "react-router-dom";
 
-import { useAuth } from "../lib/auth";
-import Dashboard from "./Dashboard";
+import { useAuth } from "@/features/auth/auth";
+import DirectionDashboard from "./DirectionDashboard";
 import DepartmentDashboard from "./DepartmentDashboard";
 
 export default function Home() {
   const { can, canAny } = useAuth();
 
-  if (can("dashboard.direction")) return <Dashboard />;
+  if (can("dashboard.direction")) return <DirectionDashboard />;
   if (can("dashboard.department")) return <DepartmentDashboard />;
 
   // Profils sans tableau de bord dédié : on ouvre leur écran de travail principal,

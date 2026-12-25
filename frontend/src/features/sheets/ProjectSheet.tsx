@@ -1,10 +1,11 @@
 /** Ecran 5 - Fiche projet : contexte AS-IS, solution, KPI, business case, risques, decision. */
-import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { api } from "../api/client";
-import { useGenerateSheet, useOpportunity, useProjectSheet } from "../api/queries";
-import type { KpiProgress, SheetRisk } from "../api/types";
+import { api } from "@/api/client";
+import { useProjectSheet } from "@/features/sheets/queries";
+import { CommitteePanel } from "./CommitteePanel";
+import { useOpportunity } from "@/features/opportunities/queries";
+import type { KpiProgress, SheetRisk } from "@/api/types";
 import {
   IconAlert,
   IconArrowLeft,
@@ -14,20 +15,18 @@ import {
   IconDownload,
   IconPencil,
   IconTrend,
-} from "../components/Icons";
-import { Page, PageHeader } from "../components/Layout";
-import { Badge, Card, ErrorState, KeyValue, Loading, MetaItem } from "../components/ui";
-import { useAuth } from "../lib/auth";
+} from "@/components/Icons";
+import { Page, PageHeader } from "@/app/Layout";
+import { Badge, Card, ErrorState, KeyValue, Loading, MetaItem, Status } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth";
 import {
   PHASE_LABELS,
   SEVERITY_LABELS,
-  STATUS_LABELS,
-  formatDate,
   formatDecimal,
   formatEuro,
   formatPercent,
   severityTone,
-} from "../lib/format";
+} from "@/lib/format";
 
 function SectionIcon({ children, tone }: { children: React.ReactNode; tone: string }) {
   return (
@@ -105,8 +104,6 @@ export default function ProjectSheet() {
   const opportunityId = id ? Number(id) : undefined;
   const { data: sheet, isLoading, error } = useProjectSheet(opportunityId);
   const { data: opportunity } = useOpportunity(opportunityId);
-  const generate = useGenerateSheet();
-  const [submitted, setSubmitted] = useState(false);
 
   // L'export passe par le client authentifie, puis s'ouvre depuis un blob : le jeton ne
   // transite jamais par l'URL. La page obtenue est imprimable en PDF depuis le navigateur.
@@ -129,13 +126,13 @@ export default function ProjectSheet() {
             type="button"
             className="btn btn-icon"
             onClick={() => navigate(-1)}
-            aria-label="Retour au portefeuille"
+            aria-label="Retour"
           >
             <IconArrowLeft size={18} />
           </button>
         }
         title={sheet?.title ?? "Fiche projet"}
-        subtitle={sheet ? `Portefeuille · ${sheet.code}` : undefined}
+        subtitle={sheet?.code}
         actions={
           <>
             {can("opportunity.update") && (
@@ -151,27 +148,8 @@ export default function ProjectSheet() {
             )}
             <button type="button" className="btn" onClick={exportSheet} disabled={!sheet}>
               <IconDownload size={17} />
-              Export Word / PDF
+              Version imprimable
             </button>
-            {can("sheet.write") && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!opportunityId || generate.isPending}
-                onClick={async () => {
-                  if (!opportunityId) return;
-                  await generate.mutateAsync(opportunityId);
-                  setSubmitted(true);
-                }}
-              >
-                <IconCheck size={17} />
-                {generate.isPending
-                  ? "Envoi..."
-                  : submitted
-                    ? "Soumis au comité"
-                    : "Soumettre au comité"}
-              </button>
-            )}
           </>
         }
       />
@@ -190,10 +168,10 @@ export default function ProjectSheet() {
                 <MetaItem
                   label="Statut"
                   value={
-                    <Badge tone="badge-green">
-                      {PHASE_LABELS[sheet.identity.phase] ?? sheet.identity.phase} —{" "}
-                      {STATUS_LABELS[sheet.identity.status] ?? sheet.identity.status}
-                    </Badge>
+                    <>
+                      {PHASE_LABELS[sheet.identity.phase] ?? sheet.identity.phase},{" "}
+                      <Status code={sheet.identity.status} />
+                    </>
                   }
                 />
               </div>
@@ -305,6 +283,8 @@ export default function ProjectSheet() {
 
               {/* ------------------------------------------------------ colonne latérale */}
               <div className="stack">
+                {opportunityId && <CommitteePanel opportunityId={opportunityId} sheet={sheet} />}
+
                 <Card dark>
                   <div
                     style={{
@@ -355,7 +335,7 @@ export default function ProjectSheet() {
                   )}
                 </Card>
 
-                {can("finance.read") && (
+                {sheet.business_case && (
                 <Card title="Business case">
                   <KeyValue
                     label={`TCO (${sheet.business_case.horizon_years} ans)`}
@@ -388,43 +368,13 @@ export default function ProjectSheet() {
                 </Card>
                 )}
 
-                <Card title="Décision comité">
-                  {can("sheet.approve") ? (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        style={{ width: "100%", justifyContent: "center" }}
-                      >
-                        Go — lancer la vague {sheet.priority.wave ?? 1}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{ width: "100%", justifyContent: "center", marginTop: 10 }}
-                      >
-                        Renvoyer pour révision
-                      </button>
-                    </>
-                  ) : (
-                    <p className="muted" style={{ marginTop: 0, lineHeight: 1.6 }}>
-                      La décision revient au comité. Votre rôle vous donne accès au dossier en
-                      consultation.
-                    </p>
-                  )}
-                  <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 14, lineHeight: 1.6 }}>
-                    Prochaine revue : {formatDate(sheet.project.next_gate_date)}
-                    {sheet.project.next_gate_label ? ` · ${sheet.project.next_gate_label}` : ""}
-                  </div>
-                </Card>
-
                 <Card title="Explicabilité">
                   <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.65 }}>
                     {sheet.priority.formula}
                   </div>
-                  <Link className="card-link" to="/portefeuille" style={{ display: "inline-block", marginTop: 12 }}>
-                    Ajuster les pondérations →
-                  </Link>
+                  {can("portfolio.prioritize") && <Link className="card-link" to="/portefeuille" style={{ display: "inline-block", marginTop: 12 }}>
+                    Ajuster les pondérations
+                  </Link>}
                 </Card>
               </div>
             </div>
