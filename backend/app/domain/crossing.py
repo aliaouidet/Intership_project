@@ -13,12 +13,12 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from itertools import combinations
-from typing import Iterable, Sequence
 
 STOPWORDS = {
     "de", "des", "du", "la", "le", "les", "un", "une", "et", "en", "sur", "pour", "par",
-    "au", "aux", "dans", "avec", "sans", "a", "l", "d", "the", "of", "multi", "par",
+    "au", "aux", "dans", "avec", "sans", "a", "l", "d", "the", "of", "multi",
 }
 
 DUPLICATE_THRESHOLD = 0.55

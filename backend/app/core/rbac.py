@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 # ======================================================================================
 # Niveaux de perimetre, du plus large au plus etroit
 # ======================================================================================

@@ -69,9 +69,9 @@ ACCOUNTS: dict[str, str] = {
 @pytest.fixture(scope="session", autouse=True)
 def _base_de_test():
     """Reconstruit une base de test neuve, identique à une installation réelle."""
-    from alembic import command
     from alembic.config import Config
 
+    from alembic import command
     from app import seed
 
     url = make_url(os.environ["DATABASE_URL"])

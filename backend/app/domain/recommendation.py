@@ -11,10 +11,11 @@ tracabilite qui rend la recommandation opposable en comite.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
-from app.models.base import AIType
+from app.domain.vocabulary import AIType
 
 
 @dataclass

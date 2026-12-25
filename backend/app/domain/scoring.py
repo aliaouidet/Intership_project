@@ -11,8 +11,8 @@ verifiee : toute ponderation fournie est renormalisee a 1 pour rester comparable
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Iterable, Sequence
 
 DEFAULT_WEIGHTS: dict[str, float] = {
     "impact_business": 0.25,
@@ -54,11 +54,16 @@ class ScoreBreakdown:
             "max_risk_penalty": MAX_RISK_PENALTY,
             "weights": self.weights,
             "contributions": self.contributions,
-            "formula": (
-                "score = 0,25 × impact métier + 0,20 × impact financier + 0,20 × faisabilité "
-                "+ 0,15 × alignement + 0,10 × readiness + 0,10 × synergies − pénalité de risque"
-            ),
+            "formula": formula(self.weights),
         }
+
+
+def formula(weights: dict[str, float]) -> str:
+    terms = [
+        f"{weights[key]:.2f}".replace(".", ",") + f" × {label[0].lower()}{label[1:]}"
+        for key, label in CRITERION_LABELS.items()
+    ]
+    return "score = " + " + ".join(terms) + " − pénalité de risque"
 
 
 def normalize_weights(weights: dict[str, float] | None) -> dict[str, float]:
@@ -166,24 +171,20 @@ def quadrant(impact: float, feasibility: float, threshold: float = 50.0) -> str:
     return "ecarter"
 
 
-def portfolio_matrix(opportunities: Iterable) -> list[dict]:
-    """Serie de points pour la matrice Impact x Faisabilite (taille = benefice attendu)."""
-    points = []
-    for o in opportunities:
-        points.append(
-            {
-                "id": o.id,
-                "code": o.code,
-                "title": o.title,
-                "impact": round(float(o.impact_business or 0.0), 1),
-                "feasibility": round(float(o.feasibility or 0.0), 1),
-                "benefit": float(o.expected_benefit_eur or 0.0),
-                "ai_type": o.recommendation.ai_type if o.recommendation else None,
-                "ai_type_label": o.recommendation.ai_type_label if o.recommendation else None,
-                "quadrant": quadrant(
-                    float(o.impact_business or 0.0), float(o.feasibility or 0.0)
-                ),
-                "priority_score": round(float(o.priority_score or 0.0), 1),
-            }
-        )
-    return points
+def matrix_points(rows) -> list[dict]:
+    """Points de la matrice Impact x Faisabilité ; la taille porte le bénéfice attendu."""
+    return [
+        {
+            "id": r.id,
+            "code": r.code,
+            "title": r.title,
+            "impact": round(r.impact_business, 1),
+            "feasibility": round(r.feasibility, 1),
+            "benefit": r.expected_benefit_eur,
+            "ai_type": r.ai_type,
+            "ai_type_label": r.ai_type_label,
+            "quadrant": quadrant(r.impact_business, r.feasibility),
+            "priority_score": round(r.priority_score, 1),
+        }
+        for r in rows
+    ]

@@ -5,7 +5,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import ORMModel
+from app.schemas.common import Axis, ORMModel, StrictModel, Title
 
 
 class AssessmentResponseBase(BaseModel):
@@ -21,11 +21,11 @@ class AssessmentResponseBase(BaseModel):
     is_critical: bool = False
 
 
-class AssessmentResponseCreate(AssessmentResponseBase):
-    pass
+class AssessmentResponseCreate(AssessmentResponseBase, StrictModel):
+    axis: Axis
 
 
-class AssessmentResponseUpdate(BaseModel):
+class AssessmentResponseUpdate(StrictModel):
     score: float | None = Field(default=None, ge=0, le=5)
     weight: float | None = Field(default=None, gt=0)
     confidence: float | None = Field(default=None, ge=0, le=1)
@@ -52,12 +52,13 @@ class AssessmentBase(BaseModel):
     notes: str | None = None
 
 
-class AssessmentCreate(AssessmentBase):
+class AssessmentCreate(AssessmentBase, StrictModel):
+    name: Title
     responses: list[AssessmentResponseCreate] = []
 
 
-class AssessmentUpdate(BaseModel):
-    name: str | None = None
+class AssessmentUpdate(StrictModel):
+    name: Title | None = None
     campaign: str | None = None
     status: str | None = None
     completed_on: date | None = None

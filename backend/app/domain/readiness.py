@@ -21,10 +21,12 @@ Le taux de completion est donc calcule, jamais saisi.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Iterable, Sequence
+from typing import TYPE_CHECKING
 
-from app.models.diagnostic import Assessment, AssessmentResponse
+if TYPE_CHECKING:
+    from app.models.diagnostic import Assessment, AssessmentResponse
 
 MATURITY_LEVELS = {
     0: ("Inexistant", "Aucune pratique en place."),

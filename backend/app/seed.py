@@ -15,10 +15,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.database import Base, SessionLocal, engine
+from app.core.database import SessionLocal
 from app.core.rbac import PERMISSIONS as PERMISSION_CATALOG
 from app.core.rbac import ROLE_TEMPLATES, ScopeLevel
 from app.core.security import hash_password
+from app.domain import recommendation, scoring
 from app.models import (
     KPI,
     AIRecommendation,
@@ -51,8 +52,7 @@ from app.models import (
     User,
     Version,
 )
-from app.models.base import AIType, Phase, RiskLevel
-from app.services import recommendation, scoring
+from app.models.base import Phase, RiskLevel
 
 ORG_CODE = "MEDICACOM"
 TODAY = date(2026, 9, 24)
@@ -85,7 +85,7 @@ DEPARTMENTS = [
 
 # Un compte par role fonctionnel, rattache a un departement et a un site coherents.
 # (email, nom, fonction, departement principal, departements couverts, sites, roles)
-DEMO_PASSWORD = "medicacom2026"
+DEMO_PASSWORD = settings.DEMO_PASSWORD
 
 USERS = [
     ("marwen.b@medicacom.com", "Marwen B.", "Directeur IA", "ITD", ["ITD"], ["TUN"], ["direction"]),
@@ -568,7 +568,7 @@ def _reset(db: Session, org: Organization) -> None:
     db.flush()
 
 
-def _permissions(db: Session) -> dict[str, Permission]:
+def sync_permissions(db: Session) -> dict[str, Permission]:
     """Synchronise le catalogue de permissions avec la base.
 
     Les permissions sont globales a la plateforme : seuls les roles, qui les regroupent,
@@ -599,7 +599,7 @@ def _permissions(db: Session) -> dict[str, Permission]:
     return existing
 
 
-def _roles(db: Session, org: Organization, permissions: dict[str, Permission]) -> dict[str, Role]:
+def sync_roles(db: Session, org: Organization, permissions: dict[str, Permission]) -> dict[str, Role]:
     """Instancie les onze roles fonctionnels pour l'organisation."""
     roles: dict[str, Role] = {}
     for template in ROLE_TEMPLATES:
@@ -621,7 +621,7 @@ def _roles(db: Session, org: Organization, permissions: dict[str, Permission]) -
 
 
 def _build(db: Session) -> Organization:
-    permissions = _permissions(db)
+    permissions = sync_permissions(db)
 
     org = db.scalar(select(Organization).where(Organization.code == ORG_CODE))
     if org is None:
@@ -663,7 +663,7 @@ def _build(db: Session) -> Organization:
     db.flush()
 
     # --- roles et utilisateurs ---
-    roles = _roles(db, org, permissions)
+    roles = sync_roles(db, org, permissions)
 
     # Le collaborateur Medicacom porte le role de plateforme : il franchit la frontiere
     # des organisations, contrairement a l'administrateur d'entreprise.
@@ -674,7 +674,7 @@ def _build(db: Session) -> Organization:
             email=settings.FIRST_SUPERUSER_EMAIL.lower(),
             full_name="Administrateur Medicacom",
             job_title="Administrateur de la plateforme",
-            hashed_password=hash_password(settings.FIRST_SUPERUSER_PASSWORD),
+            hashed_password=hash_password(DEMO_PASSWORD),
             is_superuser=True,
         )
         db.add(admin)
@@ -1301,7 +1301,11 @@ def _seed_notifications(db: Session, org: Organization, user: User | None) -> No
 # ======================================================================================
 
 def run(reset: bool = False) -> None:
-    Base.metadata.create_all(bind=engine)
+    if not settings.is_development or not DEMO_PASSWORD:
+        raise SystemExit(
+            "Le jeu de démonstration crée des comptes au mot de passe partagé : il exige "
+            "ENVIRONMENT=development et DEMO_PASSWORD. En production, utilisez `python -m app.bootstrap`."
+        )
     db = SessionLocal()
     try:
         org = db.scalar(select(Organization).where(Organization.code == ORG_CODE))
