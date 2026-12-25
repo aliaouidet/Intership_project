@@ -105,3 +105,40 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: frontend
         run: npm audit
+
+  # Construit les images et joue une vraie installation, du démarrage à la première connexion.
+  docker:
+    name: Images Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuser de démarrer sans secrets
+        run: |
+          if docker compose config --quiet; then
+            echo "Compose accepte une configuration sans secrets"; exit 1
+          fi
+      - name: Démarrer l'application
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "DEMO_PASSWORD=$(openssl rand -hex 16)"
+          } > .env
+          docker compose up --build -d
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS -o /dev/null http://localhost:8080/
+      - name: Vérifier l'installation
+        run: bash .github/scripts/verifier-installation.sh
+      - name: Démarrer la démonstration
+        run: |
+          docker compose down
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS \
+            http://localhost:8080/api/v1/auth/demo-accounts | grep -q '"email"'
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: |
+          docker compose logs --tail 100
+          docker compose -p medicacom-demo logs --tail 100

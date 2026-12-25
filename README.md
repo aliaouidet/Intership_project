@@ -131,20 +131,32 @@ disparaître sans toucher au frontend.
 
 ## Docker
 
-Un `docker-compose.yml` monte PostgreSQL, le backend et le frontend :
+`docker-compose.yml` installe l'application pour la production : nginx sert l'interface et relaie
+l'API, le backend tourne sans privilège, PostgreSQL et l'API ne sont pas joignables de l'extérieur.
 
 ```bash
-docker compose up --build
+cp .env.example .env            # puis renseignez POSTGRES_PASSWORD et SECRET_KEY
+docker compose up --build -d
 ```
 
-Au premier démarrage, appliquez les migrations et le seed dans le conteneur backend :
+Les migrations s'appliquent à chaque démarrage. Il n'existe aucun compte par défaut : créez
+l'organisation et son administrateur, le mot de passe est demandé au clavier.
 
 ```bash
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.seed
+docker compose exec backend python -m app.bootstrap \
+  --organization "Pharma SA" --code PHARMA --email admin@pharma.example --name "Prénom Nom"
 ```
 
-Le frontend est alors disponible sur `http://localhost:5173`, l'API sur `http://localhost:8000`.
+L'application répond sur `http://localhost:8080`, depuis cette machine seulement. Pour l'ouvrir au
+réseau, placez devant elle un proxy HTTPS (Caddy, Traefik, nginx) et indiquez son adresse dans
+`REAL_IP_FROM` : sans HTTPS, le navigateur refuse le cookie de session hors de `localhost`.
+
+**Démonstration.** Avec les données et les comptes fictifs, dans une base séparée (renseignez aussi
+`DEMO_PASSWORD`) :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up --build -d
+```
 
 ---
 
