@@ -87,7 +87,7 @@ Suite backend & 216 tests & 216 réussis \\
 Parcours dans le navigateur & 14 scénarios & 14 réussis \\
 Style et typage du frontend & \code{eslint} et \code{tsc} & aucune erreur \\
 Audit des dépendances JavaScript & \code{npm audit} & aucune alerte \\
-Construction des images Docker & Images et installation & \textcolor{medicaRed}{non exécutée} \\
+Construction des images Docker & Images et installation & réussie \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -290,13 +290,13 @@ rouge. Les protections ont ensuite été remises en place.
   \node[blocaccent, text width=2.4cm] (ok) at (12,0) {Relecture possible};
   \foreach \i in {1,...,5} \draw[fleche] (j\i.east) -- (ok.west);
 \end{tikzpicture}
-\caption{Contrôles automatiques prévus à chaque modification}
+\caption{Contrôles automatiques à chaque modification}
 \label{fig:ci}
 \end{figure}
 
-Ces cinq contrôles sont décrits dans un fichier GitHub Actions. Les quatre premiers ont été
-passés à la main sur le poste de développement. Le flux lui-même, et le contrôle Docker,
-n'avaient pas encore été exécutés sur GitHub à la rédaction de ce rapport.
+Ces cinq contrôles sont décrits dans un fichier GitHub Actions. Ils
+s'exécutent à chaque proposition de modification et à chaque arrivée sur la branche
+principale. Tous les cinq ont réussi sur GitHub, contrôle Docker compris.
 
 \section{Jeu de démonstration}
 \label{sec:jeu-demo}
